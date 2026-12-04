@@ -1,0 +1,9 @@
+{
+  "include": ["backend", "scripts"],
+  "exclude": ["**/.venv", "**/__pycache__", "backend/data"],
+  "venvPath": "backend",
+  "venv": ".venv",
+  "pythonVersion": "3.12",
+  "typeCheckingMode": "standard",
+  "executionEnvironments": [{ "root": "backend" }]
+}
