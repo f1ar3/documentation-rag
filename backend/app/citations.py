@@ -22,7 +22,7 @@ def format_label(src: Source) -> str:
     return f"[{src['source']}]"
 
 
-# Name: anything except brackets, quotes and newlines (commas allowed), ending with a supported extension.
+# Имя: любые символы, кроме скобок, кавычек и переводов строки, с поддерживаемым расширением в конце.
 CITATION_RE = re.compile(
     r"\[\s*(?P<name>[^\[\]\"\n]+?\.(?:pdf|docx|md|txt))"
     r"(?:\s*,\s*стр\.\s?(?P<page>\d+)|\s*,\s*раздел\s+\"(?P<section>[^\"\[\]\n]+)\")?"
@@ -41,7 +41,7 @@ def parse_citation(match: re.Match[str]) -> Source:
 
 
 def extract_sources(answer: str, found: list[Source]) -> list[Source]:
-    """Labels cited in the answer that really came from the search, deduplicated, in order of first mention."""
+    """Метки из ответа, которые действительно вернул поиск, без повторов, в порядке упоминания."""
     result: list[Source] = []
     for match in CITATION_RE.finditer(answer):
         src = parse_citation(match)
@@ -51,10 +51,9 @@ def extract_sources(answer: str, found: list[Source]) -> list[Source]:
 
 
 def found_sources_for_turn(messages: list[BaseMessage]) -> list[Source]:
-    """Union of search_documents artifacts since the previous finished answer.
+    """Все источники из search_documents после предыдущего законченного ответа.
 
-    `messages` ends with the answer being checked (or before it). Searches of an unfinished turn (failed or
-    cancelled after the search) count too: the model may answer a repeated question from those results.
+    Учитываются и поиски оборвавшегося хода: на повторный вопрос модель может ответить по ним.
     """
     start = 0
     for i, msg in enumerate(messages[:-1]):

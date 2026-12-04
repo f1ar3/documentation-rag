@@ -8,3 +8,12 @@ from app.config import Settings
 def test_invalid_retrieval_settings(kwargs):
     with pytest.raises(ValidationError):
         Settings(_env_file=None, **kwargs)
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [{"chunk_size": 0}, {"chunk_overlap": -1}, {"chunk_size": 200, "chunk_overlap": 200}, {"search_k": 0}],
+)
+def test_invalid_chunk_settings(kwargs):
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, **kwargs)

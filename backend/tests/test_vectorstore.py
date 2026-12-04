@@ -63,7 +63,7 @@ def test_search_returns_hits_with_metadata(store: DocumentStore):
         ("a.pdf", 2, None),
         ("b.docx", None, "Раздел"),
     }
-    # caller's documents are not mutated
+    # переданные документы не изменяются
     assert chunks[0].metadata["section"] is None
     assert chunks[1].metadata["page"] is None
 

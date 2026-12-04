@@ -16,7 +16,7 @@ _EN = snowballstemmer.stemmer("english")
 
 
 def russian_tokenize(text: str) -> list[str]:
-    """Lowercase tokens; Cyrillic words get Russian stems, Latin words English stems, numbers stay intact."""
+    """Токены в нижнем регистре: слова приводятся к основе стеммером, числа не меняются."""
     tokens: list[str] = []
     for token in _TOKEN_RE.findall(text.lower()):
         if any(ch.isdigit() for ch in token):
@@ -29,12 +29,11 @@ def russian_tokenize(text: str) -> list[str]:
 
 
 class _ScoredBM25Retriever(BM25Retriever):
-    """BM25Retriever that returns only chunks containing at least one query token.
+    """BM25, который возвращает только чанки хотя бы с одним словом запроса.
 
-    The stock retriever pads results with unrelated chunks when fewer than k match;
-    in rank fusion that padding would add spurious scores to unrelated chunks.
-    Match is decided by term presence, not by score sign: BM25Okapi scores can be
-    zero or negative for real matches in small corpora.
+    Стандартный ретривер добирает до k чанками без совпадений, и в RRF они получили бы баллы.
+    Совпадение проверяется по наличию слова, а не по знаку балла: в маленькой коллекции
+    балл BM25Okapi может быть нулевым или отрицательным и для настоящего совпадения.
     """
 
     def _get_relevant_documents(
@@ -47,12 +46,12 @@ class _ScoredBM25Retriever(BM25Retriever):
             for i, freqs in enumerate(self.vectorizer.doc_freqs)
             if any(t in freqs for t in tokens)
         ]
-        matched.sort(key=lambda i: scores[i], reverse=True)  # stable: ties keep corpus order
+        matched.sort(key=lambda i: scores[i], reverse=True)  # при равных баллах сохраняется исходный порядок
         return [self.docs[i] for i in matched[: self.k]]
 
 
 class _ChunkIdRetriever(BaseRetriever):
-    """Wraps a retriever and guarantees `chunk_id` in metadata (legacy chunks lack it)."""
+    """Обёртка, которая гарантирует `chunk_id` в метаданных (у старых чанков его нет)."""
 
     inner: BaseRetriever
 
@@ -66,7 +65,7 @@ class _ChunkIdRetriever(BaseRetriever):
 
 
 class HybridRetriever(BaseRetriever):
-    """BM25 + vector retrieval fused with Reciprocal Rank Fusion."""
+    """BM25 и векторный поиск, объединённые через Reciprocal Rank Fusion."""
 
     vector_retriever: BaseRetriever
     bm25_retriever: BaseRetriever

@@ -1,6 +1,7 @@
 from pathlib import Path
+from typing import Self
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -11,12 +12,18 @@ class Settings(BaseSettings):
     chat_model: str = "gemini-3.5-flash"
     embedding_model: str = "gemini-embedding-2-preview"
     data_dir: Path = Path("data")
-    chunk_size: int = 1000
-    chunk_overlap: int = 200
-    search_k: int = 5
-    max_upload_mb: int = 20
-    retrieval_candidates: int = Field(10, ge=1)
-    bm25_weight: float = Field(0.5, ge=0, le=1)
+    chunk_size: int = Field(default=1000, gt=0)
+    chunk_overlap: int = Field(default=200, ge=0)
+    search_k: int = Field(default=5, ge=1)
+    max_upload_mb: int = Field(default=20, ge=1)
+    retrieval_candidates: int = Field(default=10, ge=1)
+    bm25_weight: float = Field(default=0.5, ge=0, le=1)
+
+    @model_validator(mode="after")
+    def overlap_less_than_chunk(self) -> Self:
+        if self.chunk_overlap >= self.chunk_size:
+            raise ValueError("CHUNK_OVERLAP должен быть меньше CHUNK_SIZE")
+        return self
 
     @property
     def chroma_dir(self) -> Path:

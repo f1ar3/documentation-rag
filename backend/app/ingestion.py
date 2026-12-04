@@ -15,7 +15,7 @@ _MIN_BODY_SIZE = 50
 
 
 class IngestionError(ValueError):
-    """Message is ready to be shown to the user."""
+    """Текст ошибки готов к показу пользователю."""
 
 
 class UnsupportedFormatError(IngestionError):
@@ -38,7 +38,7 @@ def normalize_heading(title: str) -> str:
 
 @dataclass(frozen=True)
 class DocumentPart:
-    """A page (PDF) or a section (DOCX/MD) of a document in reading order, before chunking."""
+    """Страница (PDF) или раздел (DOCX, MD) документа до нарезки на чанки."""
 
     page: int | None
     section: str | None
@@ -103,7 +103,7 @@ _MD_FENCES = ("```", "~~~")
 
 
 def _md_heading(line: str) -> str | None:
-    """Title of a level 1-3 ATX heading, or None. Deeper headings stay in the body text."""
+    """Текст заголовка уровня 1-3 или None. Более глубокие заголовки остаются в тексте."""
     stripped = line.strip()
     for mark in _MD_HEADING_MARKS:
         if stripped.startswith(mark) or stripped == mark.strip():
@@ -112,8 +112,8 @@ def _md_heading(line: str) -> str | None:
 
 
 def _read_md(path: Path, source_name: str) -> list[DocumentPart]:
-    """Split by level 1-3 headings; the section is the latest heading. Body lines are kept verbatim
-    (blank lines, indentation), so the text renders as the original Markdown."""
+    """Делит текст по заголовкам уровня 1-3. Строки сохраняются как есть (пустые строки,
+    отступы), чтобы в просмотре текст отображался как исходный Markdown."""
     try:
         text = _decode(path.read_bytes())
     except Exception as exc:
@@ -135,7 +135,7 @@ def _read_md(path: Path, source_name: str) -> list[DocumentPart]:
             heading = _md_heading(line)
             if heading is not None:
                 title = normalize_heading(heading)
-                if title:  # an empty heading does not open a new section
+                if title:  # пустой заголовок не открывает новый раздел
                     flush()
                     section = title
                 continue
@@ -176,7 +176,7 @@ _READERS = {
 def _split_part(
     text: str, section: str | None, chunk_size: int, chunk_overlap: int
 ) -> list[str]:
-    """Split body text so that the final chunk (with section prefix) fits chunk_size."""
+    """Режет текст так, чтобы чанк вместе с префиксом раздела помещался в chunk_size."""
     prefix = f"{section}\n" if section else ""
     size = max(chunk_size - len(prefix), _MIN_BODY_SIZE)
     overlap = min(chunk_overlap, size // 4) if size < chunk_size else chunk_overlap
@@ -185,7 +185,7 @@ def _split_part(
 
 
 def extract_parts(path: Path, source_name: str) -> list[DocumentPart]:
-    """Readable parts of the document in reading order; the format is taken from `source_name`."""
+    """Части документа по порядку. Формат определяется по расширению `source_name`."""
     suffix = Path(source_name).suffix.lower()
     if suffix not in SUPPORTED_EXTENSIONS:
         raise UnsupportedFormatError(source_name)

@@ -10,7 +10,9 @@ from app.errors import RATE_LIMIT_MESSAGE
 from app.main import create_app
 from tests.fakes import RaiseAfter, ScriptedChatModel, make_pdf
 
-LONG = "Сотрудник имеет право на ежегодный оплачиваемый отпуск продолжительностью двадцать восемь календарных дней. " * 3
+LONG = (
+    "Сотрудник имеет право на ежегодный оплачиваемый отпуск продолжительностью двадцать восемь календарных дней. "
+) * 3
 ANSWER = "Отпуск 28 дней [a.pdf, стр. 1]."
 NO_ANSWER = "В загруженных документах нет ответа на этот вопрос"
 
@@ -25,7 +27,7 @@ def search_call(call_id: str = "c1") -> AIMessage:
 
 @pytest.fixture
 def make_client(keyed_settings):
-    """Factory: a TestClient whose chat model plays the given scripted responses."""
+    """Фабрика TestClient, чья чат-модель отдаёт заданные ответы."""
 
     @contextmanager
     def factory(responses):
@@ -87,7 +89,7 @@ def test_chat_streams_tokens_and_sources(make_client, tmp_path):
     assert "".join(toks) == ANSWER
     assert sources(events) == [{"source": "a.pdf", "page": 1, "section": None}]
     assert '"section": null' in resp.text
-    assert "Отпуск" in resp.text  # Cyrillic is not escaped
+    assert "Отпуск" in resp.text  # кириллица не экранируется
     assert [name for name, _ in events][-2:] == ["sources", "done"]
     assert events[-1] == ("done", {})
 
@@ -239,7 +241,7 @@ def test_tool_error_repairs_thread(make_client, tmp_path):
         assert "".join(tokens(events)) == "Привет!"
         assert events[-1][0] == "done"
 
-        assert len(model.calls) == 2  # the repaired thread does not trigger an extra model step
+        assert len(model.calls) == 2  # починка истории не вызывает лишний шаг модели
         next_input = model.calls[-1]
         assert isinstance(next_input[-1], HumanMessage) and next_input[-1].content == "Привет"
         assert any(isinstance(m, ToolMessage) and m.tool_call_id == "c1" for m in next_input)

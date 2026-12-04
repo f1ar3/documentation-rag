@@ -152,7 +152,10 @@ def test_empty_inputs_raise(tmp_path, build):
 
 def _ex_pdf(tmp_path):
     p = make_pdf(tmp_path / "a.pdf", ["Первая страница.", "Вторая страница."])
-    return p, [DocumentPart(page=1, section=None, text="Первая страница."), DocumentPart(page=2, section=None, text="Вторая страница.")]
+    return p, [
+        DocumentPart(page=1, section=None, text="Первая страница."),
+        DocumentPart(page=2, section=None, text="Вторая страница."),
+    ]
 
 
 def _ex_docx(tmp_path):
@@ -230,23 +233,23 @@ def _md_parts(tmp_path, content):
 @pytest.mark.parametrize(
     "content, expected",
     [
-        # headings inside fenced code blocks stay in the text
+        # заголовки внутри блоков кода остаются текстом
         ("# A\n```\n# not heading\n```\nafter", [("A", "```\n# not heading\n```\nafter")]),
         ("# A\n~~~\n# not heading\n~~~\nafter", [("A", "~~~\n# not heading\n~~~\nafter")]),
-        # blank lines and indentation are preserved exactly
+        # пустые строки и отступы сохраняются
         ("# A\nline1\n\n\n    indented\n\nline2", [("A", "line1\n\n\n    indented\n\nline2")]),
-        # #### stays in the body, section is the deepest of #/##/###
+        # #### остаётся в тексте, раздел - самый глубокий из #/##/###
         (
             "# A\n## B\n### C\n#### D\nbody",
             [("C", "#### D\nbody")],
         ),
-        # text before the first heading has no section
+        # у текста до первого заголовка нет раздела
         ("intro\n# A\nbody", [(None, "intro"), ("A", "body")]),
-        # #hashtag is not a heading
+        # #хэштег - не заголовок
         ("# A\n#hashtag text", [("A", "#hashtag text")]),
-        # trailing ## is removed from a heading
+        # закрывающие ## удаляются из заголовка
         ("# Title ##\nbody", [("Title", "body")]),
-        # setext headings are not headings
+        # setext-заголовки не считаются заголовками
         ("Title\n=====\nbody\n\nSub\n---\nmore", [(None, "Title\n=====\nbody\n\nSub\n---\nmore")]),
     ],
 )

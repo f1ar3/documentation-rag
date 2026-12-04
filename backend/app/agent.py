@@ -4,6 +4,7 @@ from langchain.agents import create_agent
 from langchain_core.language_models import BaseChatModel
 from langchain_core.tools import BaseTool, tool
 from langgraph.checkpoint.base import BaseCheckpointSaver
+from langgraph.graph.state import CompiledStateGraph
 
 from app.citations import SEARCH_TOOL_NAME, Source, format_label
 from app.vectorstore import DocumentStore
@@ -13,6 +14,8 @@ EMPTY_STORE = "База документов пуста. Загрузите ре
 NOTHING_FOUND = "Ничего не найдено."
 NO_DOCUMENTS = "Документы не загружены."
 FRAGMENT_SEPARATOR = "\n\n---\n\n"
+
+Agent = CompiledStateGraph
 
 SYSTEM_PROMPT = f"""Ты - ассистент по внутренним регламентам компании. Ты отвечаешь сотрудникам на вопросы по загруженным документам.
 
@@ -54,5 +57,5 @@ def make_tools(store: DocumentStore, k: int) -> list[BaseTool]:
     return [search_documents, list_documents]
 
 
-def build_agent(model: BaseChatModel, store: DocumentStore, k: int, checkpointer: BaseCheckpointSaver):
+def build_agent(model: BaseChatModel, store: DocumentStore, k: int, checkpointer: BaseCheckpointSaver) -> Agent:
     return create_agent(model, tools=make_tools(store, k), system_prompt=SYSTEM_PROMPT, checkpointer=checkpointer)

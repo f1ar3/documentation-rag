@@ -81,8 +81,8 @@ def test_found_sources_only_current_turn():
 
 
 def test_found_sources_include_search_of_unfinished_previous_turn():
-    # Real Gemini: a run failed with 429 after the search, the user re-asked, and the model answered from the
-    # earlier tool result without searching again. That search was never used in a finished answer, so it counts.
+    # Реальный случай: после поиска пришла ошибка 429, пользователь повторил вопрос, и модель ответила
+    # по прошлому результату поиска. Он не использовался в законченном ответе, поэтому засчитывается.
     a = src("a.pdf", 1)
     b = src("b.md", section="Оборудование")
     messages = [

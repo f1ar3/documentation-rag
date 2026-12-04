@@ -28,7 +28,7 @@ class SearchHit:
 
 
 class DocumentStore:
-    """The only place that talks to Chroma."""
+    """Единственное место работы с Chroma."""
 
     def __init__(
         self,
@@ -56,13 +56,13 @@ class DocumentStore:
         self._rebuild_bm25()
 
     def _rebuild_bm25(self) -> None:
-        """Rebuild the BM25 index from Chroma; call only after a successful write."""
+        """Перестраивает BM25 из Chroma. Вызывать только после успешной записи."""
         with self._lock:
             data = self._store.get(include=["documents", "metadatas"])
             documents = [
                 Document(page_content=text, metadata={**meta, "chunk_id": chunk_id})
                 for chunk_id, text, meta in zip(
-                    data["ids"], data["documents"] or [], data["metadatas"] or []
+                    data["ids"], data["documents"] or [], data["metadatas"] or [], strict=False
                 )
             ]
             self._bm25 = build_bm25(documents, self._candidates)
@@ -82,7 +82,7 @@ class DocumentStore:
             meta["chunk_id"] = chunk_id
             docs.append(Document(page_content=chunk.page_content, metadata=meta))
             ids.append(chunk_id)
-        # add_documents upserts on existing ids; old copy survives if embedding fails
+        # add_documents перезаписывает записи с теми же id; при ошибке эмбеддингов старая версия сохраняется
         self._store.add_documents(docs, ids=ids)
         stale = set(self._source_ids(source_name)) - set(ids)
         if stale:
@@ -107,7 +107,7 @@ class DocumentStore:
         return True
 
     def search(self, query: str, k: int) -> list[SearchHit]:
-        bm25 = self._bm25  # current index reference; rebuilds swap it atomically
+        bm25 = self._bm25  # перестройка подменяет ссылку на индекс атомарно
         if bm25 is None:
             return []
         retriever = HybridRetriever(

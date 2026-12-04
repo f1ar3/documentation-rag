@@ -105,7 +105,7 @@ cd backend
 python3.12 -m venv .venv
 .venv/bin/pip install -r requirements-dev.txt
 cp ../.env.example .env   # задайте GOOGLE_API_KEY (бэкенд читает .env из своей рабочей папки)
-.venv/bin/uvicorn app.main:app --reload --port 8000
+.venv/bin/uvicorn app.main:create_app --factory --reload --port 8000
 ```
 
 Фронтенд (Node 22), dev-сервер проксирует `/api` на `http://localhost:8000`:
