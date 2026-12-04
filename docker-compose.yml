@@ -3,13 +3,10 @@ services:
     build: ./backend
     env_file: .env
     environment:
-      # Перекрывает DATA_DIR из .env: внутри контейнера данные всегда в /data
       DATA_DIR: /data
-      # Пробрасываются из окружения оболочки, если заданы (иначе можно указать в .env)
       HTTPS_PROXY: ${HTTPS_PROXY:-}
       NO_PROXY: ${NO_PROXY:-backend,localhost,127.0.0.1}
     extra_hosts:
-      # Прокси на хост-машине доступен из контейнера как host.docker.internal (на Linux нужна эта строка)
       - "host.docker.internal:host-gateway"
     volumes:
       - rag-data:/data
