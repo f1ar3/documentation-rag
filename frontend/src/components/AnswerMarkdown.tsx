@@ -9,7 +9,6 @@ import type { Source } from '@/lib/types'
 
 type CitationContextValue = {
   sources: Source[]
-  /** Labels are still arriving and the server has not confirmed sources yet. */
   provisional: boolean
   onOpenSource(source: Source): void
 }
@@ -54,25 +53,23 @@ function withCitations(children: ReactNode, ctx: CitationContextValue): ReactNod
   return Children.map(children, (child) => {
     if (typeof child !== 'string') return child
     const parts = splitCitations(child)
-    if (parts.every((p) => p.type === 'text')) return child
-    return parts.map((part, i) => {
+    if (parts.every((part) => part.type === 'text')) return child
+    return parts.map((part, index) => {
       if (part.type === 'text') return part.value
       const src: Source = { source: part.source, page: part.page, section: part.section }
-      if (ctx.sources.some((s) => sameSource(s, src))) {
-        return <CitationChip key={i} source={src} onOpen={ctx.onOpenSource} />
+      if (ctx.sources.some((confirmedSource) => sameSource(confirmedSource, src))) {
+        return <CitationChip key={index} source={src} onOpen={ctx.onOpenSource} />
       }
       if (ctx.provisional) {
-        // Same footprint as a chip, so confirming it later does not shift the text.
         return (
           <span
-            key={i}
+            key={index}
             className="mx-0.5 inline-flex max-w-full items-center rounded-md bg-muted px-1.5 py-px align-baseline text-[0.8em] leading-normal font-medium text-muted-foreground"
           >
             <span className="truncate">{sourceLabel(src)}</span>
           </span>
         )
       }
-      // Labels the server did not confirm are shown as plain text.
       return rawLabel(src)
     })
   })

@@ -7,7 +7,6 @@ afterEach(() => {
   localStorage.clear()
 })
 
-// jsdom lacks these browser APIs; components degrade gracefully, tests just need them defined.
 if (!window.matchMedia) {
   window.matchMedia = (query: string) =>
     ({

@@ -1,11 +1,12 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { toast } from 'sonner'
 import { ApiError, getHistory, streamChat } from '@/lib/api'
 import { getThreadId, newThreadId, setThreadId } from '@/lib/thread'
 import { loadThreads, removeThread, touchThread } from '@/lib/threads'
-import type { ThreadInfo } from '@/lib/threads'
 import type { ChatMessage, Source } from '@/lib/types'
+import { ChatContext } from './chat-context'
+import type { ChatState } from './chat-context'
 
 export type MessageStatus = 'pending' | 'streaming' | 'done' | 'error' | 'stopped'
 
@@ -14,46 +15,28 @@ export type UiMessage = {
   role: 'user' | 'assistant'
   content: string
   sources: Source[]
-  /** pending = waiting for the first token ("Ищу в документах...") */
   status: MessageStatus
   error?: string
-  /** created in this session: gets the appear animation (history does not) */
   fresh?: boolean
 }
-
-type ChatState = {
-  threadId: string
-  threads: ThreadInfo[]
-  messages: UiMessage[]
-  busy: boolean
-  loadingHistory: boolean
-  send(text: string): void
-  stop(): void
-  newChat(): void
-  selectThread(id: string): void
-  forgetThread(id: string): void
-  reloadHistory(): void
-}
-
-const ChatContext = createContext<ChatState | null>(null)
 
 let idSeq = 0
 const nextId = () => `m${++idSeq}`
 
 function fromHistory(messages: ChatMessage[]): UiMessage[] {
-  return messages.map((m) => ({
+  return messages.map((message) => ({
     id: nextId(),
-    role: m.role,
-    content: m.content,
-    sources: m.sources ?? [],
+    role: message.role,
+    content: message.content,
+    sources: message.sources ?? [],
     status: 'done',
   }))
 }
 
-const scheduleFrame: (cb: () => void) => number =
+const scheduleFrame: (callback: () => void) => number =
   typeof requestAnimationFrame === 'function'
-    ? (cb) => requestAnimationFrame(cb)
-    : (cb) => window.setTimeout(cb, 16)
+    ? (callback) => requestAnimationFrame(callback)
+    : (callback) => window.setTimeout(callback, 16)
 const cancelFrame: (id: number) => void =
   typeof cancelAnimationFrame === 'function'
     ? (id) => cancelAnimationFrame(id)
@@ -64,7 +47,6 @@ export function ChatProvider({
   initialMessages,
 }: {
   children: ReactNode
-  /** Skips the initial history fetch (used by the dev-only demo mode). */
   initialMessages?: UiMessage[]
 }) {
   const [threadId, setThreadState] = useState(getThreadId)
@@ -73,8 +55,6 @@ export function ChatProvider({
   const [busy, setBusy] = useState(false)
   const [loadingHistory, setLoadingHistory] = useState(!initialMessages)
   const threadRef = useRef(threadId)
-  // Bumped by every history load, send and thread switch: a history response is applied only if
-  // nothing happened since its request started (otherwise it would wipe a just-sent question).
   const generationRef = useRef(0)
   const abortRef = useRef<AbortController | null>(null)
 
@@ -86,15 +66,13 @@ export function ChatProvider({
       .then((history) => {
         if (!isCurrent()) return
         setMessages(fromHistory(history))
-        const firstQuestion = history.find((m) => m.role === 'user')
-        if (firstQuestion && !loadThreads().some((t) => t.id === id)) {
+        const firstQuestion = history.find((item) => item.role === 'user')
+        if (firstQuestion && !loadThreads().some((thread) => thread.id === id)) {
           setThreads(touchThread(id, firstQuestion.content))
         }
       })
       .catch((err: unknown) => {
         if (!isCurrent()) return
-        // Server-side and network failures (e.g. 503 without an API key) are shown by the
-        // connection banner; only client-side problems get a toast here.
         if (err instanceof ApiError && (err.status === 0 || err.status >= 500)) return
         toast.error(
           `Не удалось загрузить историю чата: ${err instanceof Error ? err.message : 'ошибка'}`,
@@ -126,7 +104,6 @@ export function ChatProvider({
     const text = raw.trim()
     if (!text || abortRef.current) return
     const thread = threadRef.current
-    // A history request still in flight must not overwrite this exchange.
     generationRef.current += 1
     setLoadingHistory(false)
     setThreads(touchThread(thread, text))
@@ -137,8 +114,8 @@ export function ChatProvider({
       { id: nextId(), role: 'user', content: text, sources: [], status: 'done', fresh: true },
       { id: assistantId, role: 'assistant', content: '', sources: [], status: 'pending', fresh: true },
     ])
-    const patch = (fn: (m: UiMessage) => UiMessage) =>
-      setMessages((list) => list.map((m) => (m.id === assistantId ? fn(m) : m)))
+    const patch = (update: (current: UiMessage) => UiMessage) =>
+      setMessages((list) => list.map((current) => (current.id === assistantId ? update(current) : current)))
 
     const controller = new AbortController()
     abortRef.current = controller
@@ -149,7 +126,7 @@ export function ChatProvider({
     const flush = () => {
       frame = 0
       const content = streamed
-      patch((m) => ({ ...m, content, status: m.status === 'pending' ? 'streaming' : m.status }))
+      patch((current) => ({ ...current, content, status: current.status === 'pending' ? 'streaming' : current.status }))
     }
     const cancel = () => {
       if (frame) cancelFrame(frame)
@@ -162,27 +139,25 @@ export function ChatProvider({
       {
         onToken(token) {
           streamed += token
-          // Batch tokens into one render per animation frame.
           if (!frame) frame = scheduleFrame(flush)
         },
         onSources(sources, answer) {
           cancel()
-          // The final answer from the server replaces the streamed text (it may drop bad labels).
           if (answer) streamed = answer
           const content = streamed
-          patch((m) => ({ ...m, content, sources, status: 'streaming' }))
+          patch((current) => ({ ...current, content, sources, status: 'streaming' }))
         },
         onError(message) {
           cancel()
           const content = streamed
-          patch((m) => ({ ...m, content, status: 'error', error: message }))
+          patch((current) => ({ ...current, content, status: 'error', error: message }))
         },
         onDone() {
           cancel()
           const content = streamed
           const aborted = controller.signal.aborted
-          patch((m) =>
-            m.status === 'error' ? m : { ...m, content, status: aborted ? 'stopped' : 'done' },
+          patch((current) =>
+            current.status === 'error' ? current : { ...current, content, status: aborted ? 'stopped' : 'done' },
           )
           if (abortRef.current === controller) {
             abortRef.current = null
@@ -223,7 +198,7 @@ export function ChatProvider({
     if (!abortRef.current) loadHistory(threadRef.current)
   }, [loadHistory])
 
-  const value = useMemo(
+  const value = useMemo<ChatState>(
     () => ({
       threadId,
       threads,
@@ -240,10 +215,4 @@ export function ChatProvider({
     [threadId, threads, messages, busy, loadingHistory, send, stop, newChat, selectThread, forgetThread, reloadHistory],
   )
   return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>
-}
-
-export function useChat(): ChatState {
-  const ctx = useContext(ChatContext)
-  if (!ctx) throw new Error('useChat must be used inside ChatProvider')
-  return ctx
 }

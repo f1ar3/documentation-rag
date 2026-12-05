@@ -1,5 +1,3 @@
-// Dev-only mock data for `?demo=1` (visual checks without a backend).
-// Imported dynamically behind `import.meta.env.DEV`, so it is not part of the production bundle.
 import { ApiError } from '@/lib/api'
 import type { DocumentContent, DocumentInfo } from '@/lib/types'
 import type { UiMessage } from '@/state/chat'
@@ -44,7 +42,6 @@ export const demoMessages: UiMessage[] = [
   { id: 'd6', role: 'assistant', content: 'Суточные в командировке составляют 700 рублей [komandirovki.docx, раздел "3. Суточные"]', sources: [], status: 'streaming' },
 ]
 
-// Text of sample_docs/otpuska.pdf as GET /api/documents/{name}/content returns it.
 const demoContents: Record<string, DocumentContent> = {
   'otpuska.pdf': {
     name: 'otpuska.pdf',
@@ -69,7 +66,6 @@ const demoContents: Record<string, DocumentContent> = {
   },
 }
 
-/** Stand-in for getDocumentContent: only otpuska.pdf has content, others answer like a missing file. */
 export function loadDemoDocument(name: string): Promise<DocumentContent> {
   const content = demoContents[name]
   return new Promise((resolve, reject) =>

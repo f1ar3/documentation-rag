@@ -8,7 +8,6 @@ type Props = Omit<ComponentProps<typeof Button>, 'aria-label'> & {
   side?: 'top' | 'right' | 'bottom' | 'left'
 }
 
-/** Icon-only button: the label is both its accessible name and its tooltip. */
 export function IconButton({ label, side = 'bottom', variant = 'ghost', size = 'icon', ...props }: Props) {
   return (
     <Tooltip>
@@ -19,7 +18,6 @@ export function IconButton({ label, side = 'bottom', variant = 'ghost', size = '
             size={size}
             aria-label={label}
             {...props}
-            // Touch screens get at least a 40px target whatever the visual size.
             className={cn('pointer-coarse:size-10', props.className)}
           />
         }

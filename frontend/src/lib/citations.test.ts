@@ -69,10 +69,10 @@ describe('sourceLabel', () => {
 
 describe('sameSource', () => {
   it('compares all fields', () => {
-    const a = { source: 'a.pdf', page: 2, section: null }
-    expect(sameSource(a, { ...a })).toBe(true)
-    expect(sameSource(a, { ...a, page: 3 })).toBe(false)
-    expect(sameSource(a, { ...a, source: 'b.pdf' })).toBe(false)
-    expect(sameSource(a, { ...a, section: 'x' })).toBe(false)
+    const pageSource = { source: 'a.pdf', page: 2, section: null }
+    expect(sameSource(pageSource, { ...pageSource })).toBe(true)
+    expect(sameSource(pageSource, { ...pageSource, page: 3 })).toBe(false)
+    expect(sameSource(pageSource, { ...pageSource, source: 'b.pdf' })).toBe(false)
+    expect(sameSource(pageSource, { ...pageSource, section: 'x' })).toBe(false)
   })
 })

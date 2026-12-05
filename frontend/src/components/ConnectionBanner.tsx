@@ -3,7 +3,6 @@ import { Button } from '@/components/ui/button'
 import type { ApiError } from '@/lib/api'
 
 function describe(error: ApiError): { title: string; text: string } {
-  // 502/504 with no JSON body come from the proxy (nginx / vite) when the backend is down.
   if (error.status === 0 || error.status === 502 || error.status === 504) {
     return { title: 'Нет связи с сервером', text: 'Проверьте, что backend запущен, и повторите попытку.' }
   }

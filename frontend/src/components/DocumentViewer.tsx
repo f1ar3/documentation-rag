@@ -3,7 +3,8 @@ import { CircleAlert, ExternalLink, FileText } from 'lucide-react'
 import Markdown from 'react-markdown'
 import type { Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { Button, buttonVariants } from '@/components/ui/button'
+import { Button } from '@/components/ui/button'
+import { buttonVariants } from '@/components/ui/button-variants'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { ApiError, documentFileUrl } from '@/lib/api'
 import { sameSource } from '@/lib/citations'
@@ -38,11 +39,10 @@ function refLabel(src: Source): string {
   return `«${src.section}»`
 }
 
-/** Index of the part a citation points to: the page for PDF, the section for DOCX/MD; -1 if none. */
 function findPart(parts: DocumentPart[], target: Source | null): number {
   if (!target) return -1
-  if (target.page !== null) return parts.findIndex((p) => p.page === target.page)
-  if (target.section !== null) return parts.findIndex((p) => p.section === target.section)
+  if (target.page !== null) return parts.findIndex((part) => part.page === target.page)
+  if (target.section !== null) return parts.findIndex((part) => part.section === target.section)
   return -1
 }
 
@@ -60,7 +60,6 @@ const markdownComponents: Components = {
 }
 const remarkPlugins = [remarkGfm]
 
-/** Result of one load; `key` tells which open (or retry) it belongs to. */
 type LoadState = { key: string; name: string; content: DocumentContent | null; error: string | null }
 
 function Part({
@@ -72,17 +71,16 @@ function Part({
   part: DocumentPart
   index: number
   format: DocumentContent['format']
-  register(index: number, el: HTMLElement | null): void
+  register(index: number, element: HTMLElement | null): void
 }) {
   const headingId = useId()
   const title = part.page !== null ? `Страница ${part.page}` : part.section
   return (
     <section
-      ref={(el) => register(index, el)}
+      ref={(element) => register(index, element)}
       aria-labelledby={title ? headingId : undefined}
       aria-label={title ? undefined : format === 'txt' ? 'Текст' : 'Начало'}
       className={cn(
-        // data-highlighted is toggled by the viewer for a moment after a jump to this part.
         '-mx-3 scroll-mt-3 rounded-xl px-3 py-3 transition-colors duration-700 ease-out motion-reduce:transition-none data-highlighted:bg-brand-soft data-highlighted:duration-150',
       )}
     >
@@ -114,10 +112,10 @@ function Part({
 function Skeleton() {
   return (
     <div role="status" aria-label="Загрузка документа" className="space-y-3 py-3">
-      {['w-1/3', 'w-full', 'w-11/12', 'w-full', 'w-4/5', 'w-1/4', 'w-full', 'w-10/12'].map((w, i) => (
+      {['w-1/3', 'w-full', 'w-11/12', 'w-full', 'w-4/5', 'w-1/4', 'w-full', 'w-10/12'].map((widthClass, index) => (
         <div
-          key={i}
-          className={cn('h-4 animate-pulse rounded bg-muted motion-reduce:animate-none', w, i === 5 && 'mt-7')}
+          key={index}
+          className={cn('h-4 animate-pulse rounded bg-muted motion-reduce:animate-none', widthClass, index === 5 && 'mt-7')}
         />
       ))}
     </div>
@@ -135,15 +133,12 @@ export function DocumentViewer({
   onSelect(target: Source): void
   onClose(): void
 }) {
-  // Keep the last request so the sheet does not slide out empty during its close animation
-  // (state adjusted during render, same idea as the delete dialog in Documents).
   const [shown, setShown] = useState<ViewerRequest | null>(request)
   if (request !== null && request !== shown) setShown(request)
 
   const [state, setState] = useState<LoadState>({ key: '', name: '', content: null, error: null })
   const [attempt, setAttempt] = useState(0)
   const partRefs = useRef<(HTMLElement | null)[]>([])
-  // Focus lands on the text, not on the first link: arrow keys and Page Down scroll it right away.
   const bodyRef = useRef<HTMLDivElement>(null)
 
   const name = request?.name
@@ -166,15 +161,13 @@ export function DocumentViewer({
     }
   }, [name, key, load])
 
-  // While a load is in flight the last text of the same document stays on screen (reopening it
-  // does not flash the skeleton); a previous error is hidden. A closing sheet keeps what it had.
   const sameDocument = shown !== null && state.name === shown.name
   const loading = key !== null && state.key !== key
   const content = sameDocument ? state.content : null
   const error = sameDocument && !loading ? state.error : null
 
-  const register = useCallback((index: number, el: HTMLElement | null) => {
-    partRefs.current[index] = el
+  const register = useCallback((index: number, element: HTMLElement | null) => {
+    partRefs.current[index] = element
   }, [])
 
   const scrollToPart = useCallback((index: number) => {
@@ -189,21 +182,20 @@ export function DocumentViewer({
   useEffect(() => {
     if (!content || focusId === undefined) return
     const index = findPart(content.parts, target)
-    // A citation to a part that is not in the document any more: stay at the top, no error.
     if (index < 0) return
     scrollToPart(index)
-    const el = partRefs.current[index]
-    el?.setAttribute('data-highlighted', '')
-    const timer = window.setTimeout(() => el?.removeAttribute('data-highlighted'), HIGHLIGHT_MS)
+    const element = partRefs.current[index]
+    element?.setAttribute('data-highlighted', '')
+    const timer = window.setTimeout(() => element?.removeAttribute('data-highlighted'), HIGHLIGHT_MS)
     return () => {
       window.clearTimeout(timer)
-      el?.removeAttribute('data-highlighted')
+      element?.removeAttribute('data-highlighted')
     }
   }, [content, focusId, target, scrollToPart])
 
   const refs = shown
     ? uniqueSources(shown.refs).filter(
-        (s) => s.source === shown.name && (s.page !== null || s.section !== null),
+        (reference) => reference.source === shown.name && (reference.page !== null || reference.section !== null),
       )
     : []
   const showToc = content !== null && content.format !== 'txt' && content.parts.length > 1
@@ -280,7 +272,7 @@ export function DocumentViewer({
                       <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
                       <span>{error}</span>
                     </div>
-                    <Button variant="outline" size="sm" onClick={() => setAttempt((n) => n + 1)}>
+                    <Button variant="outline" size="sm" onClick={() => setAttempt((previous) => previous + 1)}>
                       Повторить
                     </Button>
                   </div>
@@ -292,11 +284,11 @@ export function DocumentViewer({
                       <nav aria-label="Оглавление" className="border-b pt-2 pb-5">
                         <h3 className="mb-2 text-xs font-medium text-muted-foreground">Содержание</h3>
                         <ul className={cn(pagesToc ? 'flex flex-wrap gap-1.5' : 'flex flex-col')}>
-                          {content.parts.map((part, i) => (
-                            <li key={i}>
+                          {content.parts.map((part, partIndex) => (
+                            <li key={partIndex}>
                               <button
                                 type="button"
-                                onClick={() => scrollToPart(i)}
+                                onClick={() => scrollToPart(partIndex)}
                                 className={cn(
                                   'text-left transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
                                   pagesToc
@@ -312,11 +304,11 @@ export function DocumentViewer({
                       </nav>
                     )}
                     <div className={cn('flex flex-col gap-2', showToc && 'mt-3')}>
-                      {content.parts.map((part, i) => (
+                      {content.parts.map((part, partIndex) => (
                         <Part
-                          key={i}
+                          key={partIndex}
                           part={part}
-                          index={i}
+                          index={partIndex}
                           format={content.format}
                           register={register}
                         />

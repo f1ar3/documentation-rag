@@ -5,7 +5,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ChatHandlers } from '@/lib/api'
 import * as api from '@/lib/api'
 import { Chat } from './Chat'
-import { ChatProvider, useChat } from '@/state/chat'
+import { ChatProvider } from '@/state/chat'
+import { useChat } from '@/state/chat-context'
 
 function NewChatButton() {
   const { newChat } = useChat()
@@ -30,9 +31,9 @@ let signal: AbortSignal | undefined
 beforeEach(() => {
   vi.clearAllMocks()
   getHistory.mockResolvedValue([])
-  streamChat.mockImplementation((_thread, _message, h, s) => {
-    handlers = h
-    signal = s
+  streamChat.mockImplementation((_thread, _message, chatHandlers, abortSignal) => {
+    handlers = chatHandlers
+    signal = abortSignal
     return new Promise<void>(() => {})
   })
 })
@@ -55,7 +56,6 @@ async function renderAndAsk(question = 'Сколько дней отпуска?'
 describe('Chat', () => {
   it('streams tokens, turns a known label into a chip and disables send while streaming', async () => {
     const user = await renderAndAsk()
-    // Non-empty text: the button is disabled only because a reply is streaming.
     await user.type(screen.getByRole('textbox', { name: 'Сообщение' }), 'Следующий вопрос')
     expect(screen.getByRole('button', { name: 'Отправить' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Остановить' })).toBeInTheDocument()
@@ -175,7 +175,7 @@ describe('Chat', () => {
       oldHandlers.onToken('Поздний токен')
       oldHandlers.onDone()
     })
-    await new Promise((r) => setTimeout(r, 50))
+    await new Promise((resolve) => setTimeout(resolve, 50))
     expect(screen.queryByText(/Поздний токен/)).not.toBeInTheDocument()
     expect(screen.queryByText('Вопрос')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Остановить' })).not.toBeInTheDocument()

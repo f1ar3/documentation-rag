@@ -36,7 +36,6 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener)
 }
 
-/** Theme setting (light / dark / system) persisted in localStorage, shared by all callers. */
 export function useTheme() {
   const setting = useSyncExternalStore(subscribe, () => current)
 
@@ -46,7 +45,7 @@ export function useTheme() {
     const media = window.matchMedia(DARK_QUERY)
     const onChange = () => {
       apply('system')
-      listeners.forEach((l) => l())
+      listeners.forEach((listener) => listener())
     }
     media.addEventListener('change', onChange)
     return () => media.removeEventListener('change', onChange)
@@ -60,7 +59,7 @@ export function useTheme() {
     } catch {
       // storage unavailable: the choice lasts for this session only
     }
-    listeners.forEach((l) => l())
+    listeners.forEach((listener) => listener())
   }, [])
 
   return { theme: setting, resolved: resolveTheme(setting), setTheme }

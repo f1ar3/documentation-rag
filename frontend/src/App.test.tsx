@@ -22,7 +22,6 @@ describe('App', () => {
     expect(await screen.findByText('Сервер не настроен')).toBeInTheDocument()
     expect(screen.getByText(/Не задан GOOGLE_API_KEY/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument()
-    // The chat stays usable: example questions are still offered.
     expect(screen.getByRole('button', { name: 'Какие документы загружены?' })).toBeInTheDocument()
   })
 
@@ -31,7 +30,6 @@ describe('App', () => {
     vi.mocked(api.getHistory).mockResolvedValue([])
     const user = userEvent.setup()
     render(<App />)
-    // jsdom matchMedia reports no match, so the narrow layout with a slide-over menu is used.
     await user.click(screen.getByRole('button', { name: 'Открыть меню' }))
     expect(await screen.findByText('otpuska.pdf')).toBeInTheDocument()
     expect(screen.queryByText('Сервер не настроен')).not.toBeInTheDocument()

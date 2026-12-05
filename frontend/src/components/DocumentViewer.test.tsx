@@ -5,7 +5,8 @@ import * as api from '@/lib/api'
 import type { DocumentContent } from '@/lib/types'
 import { ChatProvider } from '@/state/chat'
 import type { UiMessage } from '@/state/chat'
-import { ViewerProvider, useDocumentViewer } from '@/state/viewer'
+import { ViewerProvider } from '@/state/viewer'
+import { useDocumentViewer } from '@/state/viewer-context'
 import { Chat } from './Chat'
 
 vi.mock('@/lib/api', async (importOriginal) => {
@@ -25,7 +26,7 @@ const PDF: DocumentContent = {
   ],
 }
 
-const MD: DocumentContent = {
+const MARKDOWN_CONTENT: DocumentContent = {
   name: 'rules.md',
   format: 'md',
   parts: [
@@ -50,7 +51,6 @@ const TXT: DocumentContent = {
   parts: [{ page: null, section: null, text: 'Строка 1\nСтрока 2' }],
 }
 
-// jsdom has no scrollIntoView; record which elements were scrolled to.
 const scrolled: Element[] = []
 const originalScrollIntoView = Element.prototype.scrollIntoView
 
@@ -99,7 +99,7 @@ describe('DocumentViewer', () => {
     expect(within(dialog).getByRole('heading', { name: 'otpuska.pdf' })).toBeInTheDocument()
     expect(within(dialog).getByText('PDF')).toBeInTheDocument()
     const toc = await within(dialog).findByRole('navigation', { name: 'Оглавление' })
-    expect(within(toc).getAllByRole('button').map((b) => b.textContent)).toEqual([
+    expect(within(toc).getAllByRole('button').map((button) => button.textContent)).toEqual([
       'Стр. 1',
       'Стр. 2',
       'Стр. 3',
@@ -125,14 +125,14 @@ describe('DocumentViewer', () => {
   })
 
   it('renders markdown parts as markdown under their section titles', async () => {
-    const { dialog } = await openDocument(MD)
+    const { dialog } = await openDocument(MARKDOWN_CONTENT)
     const section = await within(dialog).findByRole('region', { name: 'Общие положения' })
     expect(within(section).getByText('выдаётся').tagName).toBe('STRONG')
     expect(within(section).queryByText(/\*\*/)).not.toBeInTheDocument()
     const list = within(dialog).getByRole('region', { name: 'Связь' })
     expect(within(list).getAllByRole('listitem')).toHaveLength(2)
     const toc = within(dialog).getByRole('navigation', { name: 'Оглавление' })
-    expect(within(toc).getAllByRole('button').map((b) => b.textContent)).toEqual([
+    expect(within(toc).getAllByRole('button').map((button) => button.textContent)).toEqual([
       'Общие положения',
       'Связь',
     ])
@@ -197,7 +197,7 @@ describe('Opening the viewer from a citation', () => {
 
     const refs = within(dialog).getByRole('group', { name: 'Ссылки ответа на этот файл' })
     const refButtons = within(refs).getAllByRole('button')
-    expect(refButtons.map((b) => b.textContent)).toEqual(['стр. 1', 'стр. 2'])
+    expect(refButtons.map((button) => button.textContent)).toEqual(['стр. 1', 'стр. 2'])
     expect(refButtons[1]).toHaveAttribute('aria-current', 'true')
 
     await user.click(refButtons[0])

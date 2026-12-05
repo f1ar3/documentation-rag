@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 
-function hasFiles(e: DragEvent): boolean {
-  return Array.from(e.dataTransfer?.types ?? []).includes('Files')
+function hasFiles(event: DragEvent): boolean {
+  return Array.from(event.dataTransfer?.types ?? []).includes('Files')
 }
 
-/** Accepts files dropped anywhere in the window; returns whether a file drag is in progress. */
 export function useWindowFileDrop(onFiles: (files: File[]) => void, enabled = true): boolean {
   const [dragging, setDragging] = useState(false)
   const depth = useRef(0)
@@ -19,27 +18,27 @@ export function useWindowFileDrop(onFiles: (files: File[]) => void, enabled = tr
       depth.current = 0
       setDragging(false)
     }
-    const onEnter = (e: DragEvent) => {
-      if (!hasFiles(e)) return
-      e.preventDefault()
+    const onEnter = (event: DragEvent) => {
+      if (!hasFiles(event)) return
+      event.preventDefault()
       depth.current += 1
       setDragging(true)
     }
-    const onOver = (e: DragEvent) => {
-      if (!hasFiles(e)) return
-      e.preventDefault()
-      if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'
+    const onOver = (event: DragEvent) => {
+      if (!hasFiles(event)) return
+      event.preventDefault()
+      if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'
     }
-    const onLeave = (e: DragEvent) => {
-      if (!hasFiles(e)) return
+    const onLeave = (event: DragEvent) => {
+      if (!hasFiles(event)) return
       depth.current = Math.max(0, depth.current - 1)
       if (depth.current === 0) setDragging(false)
     }
-    const onDrop = (e: DragEvent) => {
-      if (!hasFiles(e)) return
-      e.preventDefault()
+    const onDrop = (event: DragEvent) => {
+      if (!hasFiles(event)) return
+      event.preventDefault()
       reset()
-      const files = Array.from(e.dataTransfer?.files ?? [])
+      const files = Array.from(event.dataTransfer?.files ?? [])
       if (files.length) onFilesRef.current(files)
     }
     window.addEventListener('dragenter', onEnter)

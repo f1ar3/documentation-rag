@@ -1,10 +1,5 @@
 export type SSEHandler = (event: string, data: unknown) => void
 
-/**
- * Incremental Server-Sent Events parser. Feed it raw text chunks; it calls
- * onEvent for every complete event (terminated by a blank line). Supports
- * LF/CRLF, multi-line data, events split across chunks and comment lines.
- */
 export function createSSEParser(onEvent: SSEHandler): (chunk: string) => void {
   let buffer = ''
 
@@ -31,7 +26,6 @@ export function createSSEParser(onEvent: SSEHandler): (chunk: string) => void {
   }
 
   return (chunk: string) => {
-    // A trailing lone "\r" may be the first half of a "\r\n" split between chunks: keep it as is.
     buffer = (buffer + chunk).replace(/\r\n/g, '\n').replace(/\r(?!$)/g, '\n')
     let sep = buffer.indexOf('\n\n')
     while (sep !== -1) {

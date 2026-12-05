@@ -111,9 +111,8 @@ describe('Documents', () => {
     await user.upload(input, [new File(['x'], 'pic.png'), new File(['y'], 'c.txt')])
     expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('pic.png'))
     await waitFor(() => expect(uploadDocuments).toHaveBeenCalledTimes(1))
-    expect(uploadDocuments.mock.calls[0][0].map((f) => f.name)).toEqual(['c.txt'])
+    expect(uploadDocuments.mock.calls[0][0].map((file) => file.name)).toEqual(['c.txt'])
     expect(await screen.findByText('c.txt')).toBeInTheDocument()
-    // Visible feedback even when the sidebar is closed: a loading toast resolved in place.
     expect(toast.loading).toHaveBeenCalledWith('Загружаю c.txt...')
     expect(toast.success).toHaveBeenCalledWith(expect.stringContaining('c.txt'), { id: 'toast-1' })
   })
@@ -152,6 +151,6 @@ describe('Documents', () => {
     ])
     expect(toast.error).toHaveBeenCalledWith('Файл big.pdf больше 20 МБ')
     await waitFor(() => expect(uploadDocuments).toHaveBeenCalledTimes(2))
-    expect(uploadDocuments.mock.calls.map((c) => c[0][0].name)).toEqual(['exact.pdf', 'small.txt'])
+    expect(uploadDocuments.mock.calls.map((call) => call[0][0].name)).toEqual(['exact.pdf', 'small.txt'])
   })
 })

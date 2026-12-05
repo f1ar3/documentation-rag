@@ -5,7 +5,6 @@ import type { UiMessage } from '@/state/chat'
 import { MessageItem } from './Message'
 import type { OpenSource } from './Message'
 
-/** Distance from the bottom (px) within which the list keeps following new content. */
 const STICK_THRESHOLD = 80
 
 function prefersReducedMotion(): boolean {
@@ -30,31 +29,28 @@ export function MessageList({
   const [atBottom, setAtBottom] = useState(true)
 
   const scrollToBottom = useCallback((smooth = false) => {
-    const el = scrollRef.current
-    if (!el) return
-    el.scrollTo({ top: el.scrollHeight, behavior: smooth && !prefersReducedMotion() ? 'smooth' : 'auto' })
+    const container = scrollRef.current
+    if (!container) return
+    container.scrollTo({ top: container.scrollHeight, behavior: smooth && !prefersReducedMotion() ? 'smooth' : 'auto' })
   }, [])
 
   const onScroll = useCallback(() => {
-    const el = scrollRef.current
-    if (!el) return
-    const near = el.scrollHeight - el.scrollTop - el.clientHeight < STICK_THRESHOLD
+    const container = scrollRef.current
+    if (!container) return
+    const near = container.scrollHeight - container.scrollTop - container.clientHeight < STICK_THRESHOLD
     stickRef.current = near
     setAtBottom(near)
   }, [])
 
-  // A new question (or another chat) always brings the view to the bottom.
-  const lastUserId = [...messages].reverse().find((m) => m.role === 'user')?.id
+  const lastUserId = [...messages].reverse().find((message) => message.role === 'user')?.id
   const firstId = messages[0]?.id
   useLayoutEffect(() => {
     stickRef.current = true
-    // No scroll event fires when the new content is already in view, so reset the flag here.
     // oxlint-disable-next-line react/set-state-in-effect
     setAtBottom(true)
     scrollToBottom()
   }, [lastUserId, firstId, scrollToBottom])
 
-  // Follow streamed content only while the user stays near the bottom.
   useLayoutEffect(() => {
     if (stickRef.current) scrollToBottom()
   }, [messages, scrollToBottom])
@@ -83,8 +79,8 @@ export function MessageList({
           aria-label="Переписка"
           className="mx-auto flex w-full max-w-[752px] flex-col gap-7 px-4 pt-6 pb-10"
         >
-          {messages.map((m) => (
-            <MessageItem key={m.id} message={m} onOpenSource={onOpenSource} />
+          {messages.map((message) => (
+            <MessageItem key={message.id} message={message} onOpenSource={onOpenSource} />
           ))}
         </div>
       </div>

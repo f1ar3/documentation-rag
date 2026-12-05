@@ -11,9 +11,11 @@ import { useWindowFileDrop } from '@/hooks/use-file-drop'
 import { useMediaQuery } from '@/hooks/use-media-query'
 import { cn } from '@/lib/utils'
 import type { DocumentContent, DocumentInfo } from '@/lib/types'
-import { ChatProvider, useChat } from '@/state/chat'
+import { ChatProvider } from '@/state/chat'
+import { useChat } from '@/state/chat-context'
 import type { UiMessage } from '@/state/chat'
-import { DocumentsProvider, useDocuments } from '@/state/documents'
+import { DocumentsProvider } from '@/state/documents'
+import { useDocuments } from '@/state/documents-context'
 import { ViewerProvider } from '@/state/viewer'
 import type { OpenDocumentOptions } from '@/state/viewer'
 
@@ -63,10 +65,9 @@ function Shell() {
     }
   }, [collapsed])
 
-  // Leaving the phone layout closes the slide-over menu (state adjusted during render).
   if (isDesktop && mobileOpen) setMobileOpen(false)
 
-  const title = threads.find((t) => t.id === threadId)?.title
+  const title = threads.find((thread) => thread.id === threadId)?.title
   const sidebarHidden = !isDesktop || collapsed
 
   return (
@@ -136,7 +137,6 @@ function Shell() {
 export default function App({
   demo,
 }: {
-  /** Dev-only mock data (`?demo=1`), never passed in production. */
   demo?: {
     messages: UiMessage[]
     documents: DocumentInfo[]

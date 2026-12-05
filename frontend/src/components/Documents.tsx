@@ -11,28 +11,26 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { ACCEPTED_EXTENSIONS } from '@/lib/files'
-import { useDocuments } from '@/state/documents'
-import { useDocumentViewer } from '@/state/viewer'
+import { useDocuments } from '@/state/documents-context'
+import { useDocumentViewer } from '@/state/viewer-context'
 import { IconButton } from './IconButton'
 
-function chunksLabel(n: number): string {
-  const mod10 = n % 10
-  const mod100 = n % 100
-  if (mod10 === 1 && mod100 !== 11) return `${n} фрагмент`
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `${n} фрагмента`
-  return `${n} фрагментов`
+function chunksLabel(count: number): string {
+  const mod10 = count % 10
+  const mod100 = count % 100
+  if (mod10 === 1 && mod100 !== 11) return `${count} фрагмент`
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `${count} фрагмента`
+  return `${count} фрагментов`
 }
 
 export function Documents({
   onOpenDocument,
 }: {
-  /** Called after a document is opened in the viewer (the phone layout closes its menu). */
   onOpenDocument?(): void
 } = {}) {
   const { documents, uploads, upload, remove } = useDocuments()
   const viewer = useDocumentViewer()
   const fileRef = useRef<HTMLInputElement>(null)
-  // The name outlives `confirmOpen` so the dialog text stays intact during its close animation.
   const [deleteName, setDeleteName] = useState('')
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -74,9 +72,9 @@ export function Documents({
           aria-label="Выбрать файлы для загрузки"
           className="sr-only"
           tabIndex={-1}
-          onChange={(e) => {
-            const files = Array.from(e.target.files ?? [])
-            e.target.value = ''
+          onChange={(event) => {
+            const files = Array.from(event.target.files ?? [])
+            event.target.value = ''
             if (files.length) void upload(files)
           }}
         />
@@ -129,15 +127,15 @@ export function Documents({
             </IconButton>
           </li>
         ))}
-        {uploads.map((u) => (
-          <li key={u.id} className="flex items-center gap-2 rounded-lg py-1 pr-1 pl-2" aria-live="polite">
+        {uploads.map((pendingUpload) => (
+          <li key={pendingUpload.id} className="flex items-center gap-2 rounded-lg py-1 pr-1 pl-2" aria-live="polite">
             <Loader2
               className="size-4 shrink-0 animate-spin text-muted-foreground motion-reduce:animate-none"
               aria-hidden
             />
             <div className="min-w-0 flex-1">
-              <div className="truncate text-sm text-foreground">{u.name}</div>
-              <div className="mt-1 h-1 overflow-hidden rounded-full bg-muted" role="progressbar" aria-label={`Загрузка ${u.name}`}>
+              <div className="truncate text-sm text-foreground">{pendingUpload.name}</div>
+              <div className="mt-1 h-1 overflow-hidden rounded-full bg-muted" role="progressbar" aria-label={`Загрузка ${pendingUpload.name}`}>
                 <div className="progress-indeterminate h-full w-2/5 rounded-full bg-brand/70" />
               </div>
             </div>

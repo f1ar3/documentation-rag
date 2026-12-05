@@ -1,17 +1,15 @@
 import { useCallback, useEffect, useRef } from 'react'
 import type { Source } from '@/lib/types'
-import { useChat } from '@/state/chat'
-import { useDocumentViewer } from '@/state/viewer'
+import { useChat } from '@/state/chat-context'
+import { useDocumentViewer } from '@/state/viewer-context'
 import { Composer } from './Composer'
 import { EmptyState } from './EmptyState'
 import { MessageList } from './MessageList'
 
-/** Conversation pane: feed (or empty state) and composer. Citations open the document viewer. */
 export function Chat() {
   const { messages, busy, loadingHistory, send } = useChat()
   const viewer = useDocumentViewer()
 
-  // Read through a ref: a stable callback keeps memoized messages from re-rendering while a reply streams.
   const messagesRef = useRef(messages)
   useEffect(() => {
     messagesRef.current = messages
@@ -19,7 +17,7 @@ export function Chat() {
 
   const openSource = useCallback(
     (messageId: string, source: Source) => {
-      const message = messagesRef.current.find((m) => m.id === messageId)
+      const message = messagesRef.current.find((item) => item.id === messageId)
       viewer.open(source.source, { target: source, refs: message?.sources ?? [source] })
     },
     [viewer],

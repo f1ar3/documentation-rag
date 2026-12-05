@@ -2,7 +2,6 @@ import type { Source } from './types'
 
 export type CitationPart = { type: 'text'; value: string } | ({ type: 'cite' } & Source)
 
-// Mirrors CITATION_RE in backend/app/rag/citations.py (three label kinds).
 const CITATION_RE = new RegExp(
   String.raw`\[\s*([^\[\]"\n]+?\.(?:pdf|docx|md|txt))` +
     String.raw`(?:\s*,\s*стр\.\s?(\d+)|\s*,\s*раздел\s+"([^"\[\]\n]+)")?` +
@@ -34,6 +33,6 @@ export function sourceLabel(src: Source): string {
   return src.source
 }
 
-export function sameSource(a: Source, b: Source): boolean {
-  return a.source === b.source && a.page === b.page && a.section === b.section
+export function sameSource(left: Source, right: Source): boolean {
+  return left.source === right.source && left.page === right.page && left.section === right.section
 }

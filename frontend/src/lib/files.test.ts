@@ -1,18 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import { ACCEPTED_EXTENSIONS, isAccepted } from './files'
 
-const f = (name: string) => new File(['x'], name)
+const makeFile = (name: string) => new File(['x'], name)
 
 describe('isAccepted', () => {
   it('accepts supported extensions case-insensitively', () => {
     for (const name of ['a.PDF', 'b.docx', 'c.md', 'd.txt']) {
-      expect(isAccepted(f(name))).toBe(true)
+      expect(isAccepted(makeFile(name))).toBe(true)
     }
   })
 
   it('rejects other files', () => {
     for (const name of ['e.doc', 'f.png', 'pdf', 'g.pdf.exe']) {
-      expect(isAccepted(f(name))).toBe(false)
+      expect(isAccepted(makeFile(name))).toBe(false)
     }
   })
 

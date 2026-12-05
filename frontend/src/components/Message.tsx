@@ -78,7 +78,6 @@ function AssistantMessage({ message, onOpenSource }: { message: UiMessage; onOpe
   )
 }
 
-/** Memoized: while a reply streams only its own item re-renders. */
 export const MessageItem = memo(function MessageItem({
   message,
   onOpenSource,

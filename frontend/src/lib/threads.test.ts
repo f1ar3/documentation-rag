@@ -11,7 +11,7 @@ describe('threads list', () => {
     touchThread('t1', 'Первый вопрос', 1)
     touchThread('t2', 'x'.repeat(60), 2)
     const threads = loadThreads()
-    expect(threads.map((t) => t.id)).toEqual(['t2', 't1'])
+    expect(threads.map((thread) => thread.id)).toEqual(['t2', 't1'])
     expect(threads[0].title.length).toBeLessThanOrEqual(41)
     expect(threads[0].title.endsWith('…')).toBe(true)
   })

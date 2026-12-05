@@ -26,7 +26,6 @@ const FILE_TOO_LARGE = 'Файл слишком большой (максимум
 function detailToMessage(detail: unknown, status: number): string {
   if (typeof detail === 'string' && detail) return detail
   if (Array.isArray(detail)) return 'Некорректный запрос'
-  // nginx rejects an oversized body itself, with an HTML page instead of the backend's JSON.
   if (status === 413) return FILE_TOO_LARGE
   return `Ошибка запроса (${status})`
 }
@@ -73,7 +72,6 @@ export async function getDocumentContent(name: string): Promise<DocumentContent>
   return (await response.json()) as DocumentContent
 }
 
-/** The original file: PDF opens in the browser, other formats are downloaded. */
 export function documentFileUrl(name: string): string {
   return `/api/documents/${encodeURIComponent(name)}/file`
 }
@@ -124,7 +122,6 @@ export async function streamChat(
       signal,
     })
     if (!response.ok) {
-      // 422 here is the request validation of thread_id / message (1..4000 characters).
       handlers.onError(response.status === 422 ? CHAT_INVALID : (await toApiError(response)).message)
       return
     }
@@ -140,7 +137,6 @@ export async function streamChat(
       parse(decoder.decode(value, { stream: true }))
     }
     parse(decoder.decode())
-    // The stream closed without "done" or "error": the answer was cut off.
     if (!finished && !errored) handlers.onError(STREAM_CUT)
   } catch (err) {
     if (!isAbort(err)) handlers.onError(NETWORK_ERROR)

@@ -17,14 +17,14 @@ export function EmptyState({ onPick }: { onPick(question: string): void }) {
           страницу опирается ответ.
         </p>
         <ul className="mt-8 grid gap-2 sm:grid-cols-2" aria-label="Примеры вопросов">
-          {EXAMPLE_QUESTIONS.map((q) => (
-            <li key={q}>
+          {EXAMPLE_QUESTIONS.map((question) => (
+            <li key={question}>
               <button
                 type="button"
-                onClick={() => onPick(q)}
+                onClick={() => onPick(question)}
                 className="h-full w-full rounded-xl border bg-background px-4 py-3 text-left text-sm leading-snug text-foreground transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
               >
-                {q}
+                {question}
               </button>
             </li>
           ))}

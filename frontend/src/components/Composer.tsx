@@ -2,13 +2,12 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent, KeyboardEvent } from 'react'
 import { ArrowUp, Paperclip, Square } from 'lucide-react'
 import { ACCEPTED_EXTENSIONS } from '@/lib/files'
-import { useChat } from '@/state/chat'
-import { useOptionalDocuments } from '@/state/documents'
+import { useChat } from '@/state/chat-context'
+import { useOptionalDocuments } from '@/state/documents-context'
 import { IconButton } from './IconButton'
 
 const LINE_HEIGHT = 24
 const MAX_LINES = 8
-/** Same limit as the backend ChatRequest.message. */
 const MAX_MESSAGE_LENGTH = 4000
 
 export function Composer() {
@@ -19,17 +18,15 @@ export function Composer() {
   const fileRef = useRef<HTMLInputElement>(null)
   const canSend = text.trim().length > 0 && !busy
 
-  // Autosize up to MAX_LINES, then scroll inside the field.
   useLayoutEffect(() => {
-    const el = textareaRef.current
-    if (!el) return
-    el.style.height = 'auto'
+    const textarea = textareaRef.current
+    if (!textarea) return
+    textarea.style.height = 'auto'
     const max = LINE_HEIGHT * MAX_LINES
-    el.style.height = `${Math.min(el.scrollHeight, max)}px`
-    el.style.overflowY = el.scrollHeight > max ? 'auto' : 'hidden'
+    textarea.style.height = `${Math.min(textarea.scrollHeight, max)}px`
+    textarea.style.overflowY = textarea.scrollHeight > max ? 'auto' : 'hidden'
   }, [text])
 
-  // Focus the field when a chat opens (desktop only: on phones it would pop the keyboard).
   useEffect(() => {
     if (window.matchMedia?.('(pointer: fine)').matches) textareaRef.current?.focus()
   }, [threadId])
@@ -40,14 +37,14 @@ export function Composer() {
     setText('')
   }
 
-  const onSubmit = (e: FormEvent) => {
-    e.preventDefault()
+  const onSubmit = (event: FormEvent) => {
+    event.preventDefault()
     submit()
   }
 
-  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-      e.preventDefault()
+  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+      event.preventDefault()
       submit()
     }
   }
@@ -63,7 +60,7 @@ export function Composer() {
             rows={1}
             maxLength={MAX_MESSAGE_LENGTH}
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(event) => setText(event.target.value)}
             onKeyDown={onKeyDown}
             className="block w-full resize-none bg-transparent px-4 pt-3.5 pb-1 text-base leading-6 text-foreground outline-none placeholder:text-muted-foreground"
           />
@@ -88,9 +85,9 @@ export function Composer() {
                     className="sr-only"
                     tabIndex={-1}
                     aria-hidden
-                    onChange={(e) => {
-                      const files = Array.from(e.target.files ?? [])
-                      e.target.value = ''
+                    onChange={(event) => {
+                      const files = Array.from(event.target.files ?? [])
+                      event.target.value = ''
                       if (files.length) void documents.upload(files)
                     }}
                   />

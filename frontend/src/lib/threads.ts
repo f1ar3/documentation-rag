@@ -1,7 +1,3 @@
-/**
- * Local list of chats for the sidebar. The backend has no "list threads"
- * endpoint, so this is a per-browser convenience stored in localStorage.
- */
 export type ThreadInfo = { id: string; title: string; updatedAt: number }
 
 const KEY = 'rag.threads'
@@ -14,13 +10,13 @@ export function threadTitle(text: string): string {
 }
 
 function isThread(value: unknown): value is ThreadInfo {
-  const t = value as ThreadInfo
+  const candidate = value as ThreadInfo
   return (
-    typeof t === 'object' &&
-    t !== null &&
-    typeof t.id === 'string' &&
-    typeof t.title === 'string' &&
-    typeof t.updatedAt === 'number'
+    typeof candidate === 'object' &&
+    candidate !== null &&
+    typeof candidate.id === 'string' &&
+    typeof candidate.title === 'string' &&
+    typeof candidate.updatedAt === 'number'
   )
 }
 
@@ -28,7 +24,7 @@ export function loadThreads(): ThreadInfo[] {
   try {
     const parsed: unknown = JSON.parse(localStorage.getItem(KEY) ?? '[]')
     if (!Array.isArray(parsed)) return []
-    return parsed.filter(isThread).sort((a, b) => b.updatedAt - a.updatedAt)
+    return parsed.filter(isThread).sort((left, right) => right.updatedAt - left.updatedAt)
   } catch {
     return []
   }
@@ -42,20 +38,19 @@ function save(threads: ThreadInfo[]): void {
   }
 }
 
-/** Adds the thread (titled by its first message) or bumps its updatedAt. */
 export function touchThread(id: string, firstMessage: string, now = Date.now()): ThreadInfo[] {
   const threads = loadThreads()
-  const existing = threads.find((t) => t.id === id)
+  const existing = threads.find((thread) => thread.id === id)
   const updated: ThreadInfo = existing
     ? { ...existing, updatedAt: now }
     : { id, title: threadTitle(firstMessage) || 'Новый чат', updatedAt: now }
-  const next = [updated, ...threads.filter((t) => t.id !== id)]
+  const next = [updated, ...threads.filter((thread) => thread.id !== id)]
   save(next)
   return next
 }
 
 export function removeThread(id: string): ThreadInfo[] {
-  const next = loadThreads().filter((t) => t.id !== id)
+  const next = loadThreads().filter((thread) => thread.id !== id)
   save(next)
   return next
 }
