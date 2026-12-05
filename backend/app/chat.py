@@ -3,9 +3,10 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import AsyncIterator
-from typing import Any
+from typing import Any, cast
 
-from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage, HumanMessage, ToolMessage
+from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage, HumanMessage, ToolCall, ToolMessage
+from langchain_core.runnables import RunnableConfig
 
 from app.agent import Agent
 from app.citations import Source, extract_sources, found_sources_for_turn
@@ -18,7 +19,7 @@ TOOLS_NODE = "tools"
 INTERRUPTED_TOOL_RESULT = "Поиск прерван из-за ошибки."
 
 
-def _config(thread_id: str) -> dict[str, Any]:
+def _config(thread_id: str) -> RunnableConfig:
     return {"configurable": {"thread_id": thread_id}}
 
 
@@ -36,7 +37,7 @@ async def _state_messages(agent: Agent, thread_id: str) -> list[BaseMessage]:
     return list((state.values or {}).get("messages", []))
 
 
-def _dangling_tool_calls(messages: list[BaseMessage]) -> list[dict]:
+def _dangling_tool_calls(messages: list[BaseMessage]) -> list[ToolCall]:
     """Вызовы инструментов последнего AIMessage, на которые нет ToolMessage."""
     for i in range(len(messages) - 1, -1, -1):
         msg = messages[i]
@@ -78,9 +79,10 @@ async def stream_answer(agent: Agent, thread_id: str, message: str) -> AsyncIter
     # Прошлый запуск мог прерваться посреди вызова инструмента (кнопка "Стоп" или смена чата).
     await _safe_repair(agent, thread_id)
     try:
-        async for chunk, metadata in agent.astream(
+        async for item in agent.astream(
             {"messages": [{"role": "user", "content": message}]}, config, stream_mode="messages"
         ):
+            chunk, metadata = cast("tuple[BaseMessage, dict[str, Any]]", item)
             if not isinstance(chunk, AIMessageChunk) or metadata.get("langgraph_node") != MODEL_NODE:
                 continue
             text = chunk.text

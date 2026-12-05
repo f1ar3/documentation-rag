@@ -28,7 +28,6 @@ class SearchHit:
 
 
 class DocumentStore:
-    """Единственное место работы с Chroma."""
 
     def __init__(
         self,
@@ -56,7 +55,6 @@ class DocumentStore:
         self._rebuild_bm25()
 
     def _rebuild_bm25(self) -> None:
-        """Перестраивает BM25 из Chroma. Вызывать только после успешной записи."""
         with self._lock:
             data = self._store.get(include=["documents", "metadatas"])
             documents = [
@@ -82,7 +80,6 @@ class DocumentStore:
             meta["chunk_id"] = chunk_id
             docs.append(Document(page_content=chunk.page_content, metadata=meta))
             ids.append(chunk_id)
-        # add_documents перезаписывает записи с теми же id; при ошибке эмбеддингов старая версия сохраняется
         self._store.add_documents(docs, ids=ids)
         stale = set(self._source_ids(source_name)) - set(ids)
         if stale:
@@ -107,7 +104,7 @@ class DocumentStore:
         return True
 
     def search(self, query: str, k: int) -> list[SearchHit]:
-        bm25 = self._bm25  # перестройка подменяет ссылку на индекс атомарно
+        bm25 = self._bm25
         if bm25 is None:
             return []
         retriever = HybridRetriever(

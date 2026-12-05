@@ -16,7 +16,6 @@ _EN = snowballstemmer.stemmer("english")
 
 
 def russian_tokenize(text: str) -> list[str]:
-    """Токены в нижнем регистре: слова приводятся к основе стеммером, числа не меняются."""
     tokens: list[str] = []
     for token in _TOKEN_RE.findall(text.lower()):
         if any(ch.isdigit() for ch in token):
@@ -29,12 +28,6 @@ def russian_tokenize(text: str) -> list[str]:
 
 
 class _ScoredBM25Retriever(BM25Retriever):
-    """BM25, который возвращает только чанки хотя бы с одним словом запроса.
-
-    Стандартный ретривер добирает до k чанками без совпадений, и в RRF они получили бы баллы.
-    Совпадение проверяется по наличию слова, а не по знаку балла: в маленькой коллекции
-    балл BM25Okapi может быть нулевым или отрицательным и для настоящего совпадения.
-    """
 
     def _get_relevant_documents(
         self, query: str, *, run_manager: CallbackManagerForRetrieverRun
@@ -51,7 +44,6 @@ class _ScoredBM25Retriever(BM25Retriever):
 
 
 class _ChunkIdRetriever(BaseRetriever):
-    """Обёртка, которая гарантирует `chunk_id` в метаданных (у старых чанков его нет)."""
 
     inner: BaseRetriever
 
@@ -65,7 +57,6 @@ class _ChunkIdRetriever(BaseRetriever):
 
 
 class HybridRetriever(BaseRetriever):
-    """BM25 и векторный поиск, объединённые через Reciprocal Rank Fusion."""
 
     vector_retriever: BaseRetriever
     bm25_retriever: BaseRetriever

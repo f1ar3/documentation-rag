@@ -38,7 +38,6 @@ def normalize_heading(title: str) -> str:
 
 @dataclass(frozen=True)
 class DocumentPart:
-    """Страница (PDF) или раздел (DOCX, MD) документа до нарезки на чанки."""
 
     page: int | None
     section: str | None
@@ -58,8 +57,8 @@ def _read_pdf(path: Path, source_name: str) -> list[DocumentPart]:
 
 
 def _is_heading(paragraph: Paragraph) -> bool:
-    style = paragraph.style.name if paragraph.style is not None else ""
-    return style.startswith(("Heading", "Заголовок"))
+    name = paragraph.style.name if paragraph.style is not None else None
+    return (name or "").startswith(("Heading", "Заголовок"))
 
 
 def _read_docx(path: Path, source_name: str) -> list[DocumentPart]:
@@ -103,7 +102,6 @@ _MD_FENCES = ("```", "~~~")
 
 
 def _md_heading(line: str) -> str | None:
-    """Текст заголовка уровня 1-3 или None. Более глубокие заголовки остаются в тексте."""
     stripped = line.strip()
     for mark in _MD_HEADING_MARKS:
         if stripped.startswith(mark) or stripped == mark.strip():
@@ -112,8 +110,6 @@ def _md_heading(line: str) -> str | None:
 
 
 def _read_md(path: Path, source_name: str) -> list[DocumentPart]:
-    """Делит текст по заголовкам уровня 1-3. Строки сохраняются как есть (пустые строки,
-    отступы), чтобы в просмотре текст отображался как исходный Markdown."""
     try:
         text = _decode(path.read_bytes())
     except Exception as exc:
@@ -135,7 +131,7 @@ def _read_md(path: Path, source_name: str) -> list[DocumentPart]:
             heading = _md_heading(line)
             if heading is not None:
                 title = normalize_heading(heading)
-                if title:  # пустой заголовок не открывает новый раздел
+                if title:
                     flush()
                     section = title
                 continue
@@ -176,7 +172,6 @@ _READERS = {
 def _split_part(
     text: str, section: str | None, chunk_size: int, chunk_overlap: int
 ) -> list[str]:
-    """Режет текст так, чтобы чанк вместе с префиксом раздела помещался в chunk_size."""
     prefix = f"{section}\n" if section else ""
     size = max(chunk_size - len(prefix), _MIN_BODY_SIZE)
     overlap = min(chunk_overlap, size // 4) if size < chunk_size else chunk_overlap
@@ -185,7 +180,6 @@ def _split_part(
 
 
 def extract_parts(path: Path, source_name: str) -> list[DocumentPart]:
-    """Части документа по порядку. Формат определяется по расширению `source_name`."""
     suffix = Path(source_name).suffix.lower()
     if suffix not in SUPPORTED_EXTENSIONS:
         raise UnsupportedFormatError(source_name)

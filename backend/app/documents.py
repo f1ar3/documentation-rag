@@ -66,7 +66,6 @@ _name_locks: dict[str, threading.Lock] = {}
 
 
 def _lock_for(name: str) -> threading.Lock:
-    """Одна блокировка на имя документа: загрузка и удаление одного файла не идут параллельно."""
     with _locks_guard:
         return _name_locks.setdefault(name, threading.Lock())
 
@@ -80,7 +79,6 @@ def safe_file_name(filename: str | None) -> str:
 
 
 def _read_limited(stream: BinaryIO, limit: int) -> bytes | None:
-    """Содержимое файла или None, если он больше `limit` байт (лишнее не читается)."""
     data = bytearray()
     while chunk := stream.read(_READ_CHUNK):
         data += chunk
@@ -90,7 +88,6 @@ def _read_limited(stream: BinaryIO, limit: int) -> bytes | None:
 
 
 def _rollback_index(settings: Settings, store: DocumentStore, name: str, final_path: Path, had_previous: bool) -> None:
-    """После неудачного переноса файла возвращает индекс в соответствие с диском."""
     try:
         if had_previous:
             store.add(name, load_and_split(final_path, name, settings.chunk_size, settings.chunk_overlap))
@@ -101,7 +98,6 @@ def _rollback_index(settings: Settings, store: DocumentStore, name: str, final_p
 
 
 def ingest(settings: Settings, store: DocumentStore, raw_name: str | None, stream: BinaryIO) -> tuple[str, int]:
-    """Индексирует файл и сохраняет оригинал. Возвращает имя документа и число чанков."""
     name = safe_file_name(raw_name)
     suffix = Path(name).suffix.lower()
     if not name or suffix not in SUPPORTED_EXTENSIONS:
@@ -113,8 +109,6 @@ def ingest(settings: Settings, store: DocumentStore, raw_name: str | None, strea
     if data is None:
         raise DocumentTooLargeError(f"Файл {name} больше {settings.max_upload_mb} МБ")
 
-    # Файл попадает в uploads только после обновления индекса. При ошибке разбора или эмбеддингов
-    # прежняя версия остаётся нетронутой, а при ошибке переноса индекс откатывается.
     final_path = settings.uploads_dir / name
     with _lock_for(name), tempfile.TemporaryDirectory(dir=settings.data_dir) as tmp:
         had_previous = final_path.exists()
@@ -137,7 +131,6 @@ def ingest(settings: Settings, store: DocumentStore, raw_name: str | None, strea
 
 
 def find_stored(settings: Settings, store: DocumentStore, raw_name: str) -> StoredDocument:
-    """Проиндексированный документ, оригинал которого лежит в uploads. Имя нормализуется как при загрузке."""
     name = safe_file_name(raw_name)
     uploads = settings.uploads_dir.resolve()
     path = (uploads / name).resolve() if name else uploads

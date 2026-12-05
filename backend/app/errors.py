@@ -10,7 +10,6 @@ INVALID_KEY_MESSAGE = "Неверный GOOGLE_API_KEY. Проверьте кл�
 MODEL_NOT_FOUND_MESSAGE = "Модель не найдена. Проверьте CHAT_MODEL и EMBEDDING_MODEL в .env"
 NETWORK_MESSAGE = "Нет связи с Gemini API. Проверьте сеть и HTTPS_PROXY"
 
-# Ошибки соединения и таймауты транспортов google-genai (httpx, aiohttp).
 _NETWORK_ERRORS: tuple[type[BaseException], ...] = (
     httpx.ConnectError,
     httpx.ProxyError,

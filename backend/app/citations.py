@@ -22,7 +22,6 @@ def format_label(src: Source) -> str:
     return f"[{src['source']}]"
 
 
-# Имя: любые символы, кроме скобок, кавычек и переводов строки, с поддерживаемым расширением в конце.
 CITATION_RE = re.compile(
     r"\[\s*(?P<name>[^\[\]\"\n]+?\.(?:pdf|docx|md|txt))"
     r"(?:\s*,\s*стр\.\s?(?P<page>\d+)|\s*,\s*раздел\s+\"(?P<section>[^\"\[\]\n]+)\")?"
@@ -41,7 +40,6 @@ def parse_citation(match: re.Match[str]) -> Source:
 
 
 def extract_sources(answer: str, found: list[Source]) -> list[Source]:
-    """Метки из ответа, которые действительно вернул поиск, без повторов, в порядке упоминания."""
     result: list[Source] = []
     for match in CITATION_RE.finditer(answer):
         src = parse_citation(match)
@@ -51,10 +49,6 @@ def extract_sources(answer: str, found: list[Source]) -> list[Source]:
 
 
 def found_sources_for_turn(messages: list[BaseMessage]) -> list[Source]:
-    """Все источники из search_documents после предыдущего законченного ответа.
-
-    Учитываются и поиски оборвавшегося хода: на повторный вопрос модель может ответить по ним.
-    """
     start = 0
     for i, msg in enumerate(messages[:-1]):
         if isinstance(msg, AIMessage) and not msg.tool_calls:
