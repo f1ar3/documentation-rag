@@ -4,7 +4,7 @@ import pytest
 from langchain_core.documents import Document
 from langchain_core.embeddings import DeterministicFakeEmbedding
 
-from app.vectorstore import DocumentInfo, DocumentStore, SearchHit
+from app.rag.vectorstore import DocumentInfo, DocumentStore, SearchHit
 
 
 @pytest.fixture
@@ -63,7 +63,7 @@ def test_search_returns_hits_with_metadata(store: DocumentStore):
         ("a.pdf", 2, None),
         ("b.docx", None, "Раздел"),
     }
-    # caller's documents are not mutated
+    # переданные документы не изменяются
     assert chunks[0].metadata["section"] is None
     assert chunks[1].metadata["page"] is None
 

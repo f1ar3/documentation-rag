@@ -4,8 +4,8 @@ from langchain_core.embeddings import DeterministicFakeEmbedding
 from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage, ToolMessage
 from langgraph.checkpoint.memory import InMemorySaver
 
-from app.agent import SYSTEM_PROMPT, build_agent, make_tools
-from app.vectorstore import DocumentStore
+from app.rag.agent import SYSTEM_PROMPT, build_agent, make_tools
+from app.rag.vectorstore import DocumentStore
 from tests.fakes import RaiseAfter, ScriptedChatModel
 
 
@@ -89,7 +89,9 @@ async def test_agent_calls_search_then_answers(store):
 
 
 async def test_memory_by_thread(store):
-    model = ScriptedChatModel(responses=[AIMessage("Привет!"), AIMessage("Вы спросили про привет."), AIMessage("Здравствуйте!")])
+    model = ScriptedChatModel(
+        responses=[AIMessage("Привет!"), AIMessage("Вы спросили про привет."), AIMessage("Здравствуйте!")]
+    )
     agent = build_agent(model, store, 5, InMemorySaver())
 
     def humans(messages):
@@ -103,7 +105,7 @@ async def test_memory_by_thread(store):
     assert humans(model.calls[-1]) == ["Новый диалог"]
 
 
-# --- ScriptedChatModel itself (Task 7 relies on its streaming behaviour) ---
+# --- Проверки самой ScriptedChatModel ---
 
 
 async def test_scripted_streams_text_in_several_chunks():
@@ -130,7 +132,8 @@ async def test_scripted_tool_calls_survive_streaming():
         assert isinstance(c, AIMessageChunk)
         agg = c if agg is None else agg + c
     assert agg.content == "Ищу"
-    assert [(t["name"], t["args"], t["id"]) for t in agg.tool_calls] == [("search_documents", {"query": "отпуск"}, "c1")]
+    calls = [(t["name"], t["args"], t["id"]) for t in agg.tool_calls]
+    assert calls == [("search_documents", {"query": "отпуск"}, "c1")]
 
 
 async def test_scripted_ainvoke_keeps_tool_calls():
@@ -162,15 +165,14 @@ def test_scripted_bind_tools_returns_self():
 
 
 def test_system_prompt_requires_separate_brackets():
-    from app.agent import SYSTEM_PROMPT
+    from app.rag.agent import SYSTEM_PROMPT
 
     assert "[a.pdf, стр. 2] [a.pdf, стр. 3]" in SYSTEM_PROMPT
 
 
 def test_system_prompt_requires_search_for_follow_ups_and_no_dashes_in_answers():
-    # Real Gemini answered a follow-up from history without searching, so its label was dropped (sources == []),
-    # and wrote em dashes in answers.
-    from app.agent import SYSTEM_PROMPT
+    # Реальный Gemini отвечал на уточнение из истории без поиска (метка терялась) и писал длинные тире.
+    from app.rag.agent import SYSTEM_PROMPT
 
     assert "в том числе для уточняющих вопросов" in SYSTEM_PROMPT
     assert "Не используй длинные и средние тире" in SYSTEM_PROMPT

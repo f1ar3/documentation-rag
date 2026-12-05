@@ -4,8 +4,8 @@ import pytest
 from langchain_core.documents import Document
 from langchain_core.embeddings import DeterministicFakeEmbedding
 
-from app.retriever import russian_tokenize
-from app.vectorstore import DocumentStore
+from app.rag.retriever import russian_tokenize
+from app.rag.vectorstore import DocumentStore
 
 
 @pytest.fixture
@@ -94,7 +94,7 @@ def test_bm25_two_chunk_corpus(store: DocumentStore):
 
 
 def test_bm25_term_in_half_of_chunks():
-    from app.retriever import build_bm25
+    from app.rag.retriever import build_bm25
 
     docs = [
         Document(page_content=t, metadata={"chunk_id": str(i)})

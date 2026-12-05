@@ -4,7 +4,7 @@ from pathlib import Path
 from docx import Document
 from pypdf import PdfReader
 
-from app.ingestion import load_and_split
+from app.rag.ingestion import load_and_split
 
 SAMPLE = Path(__file__).resolve().parents[2] / "sample_docs"
 CYR = re.compile("[А-Яа-яЁё]")
@@ -40,8 +40,8 @@ def test_docx_has_table_and_headings():
 
 def test_md_has_headings():
     lines = (SAMPLE / "udalennaya-rabota.md").read_text(encoding="utf-8").splitlines()
-    assert any(l.startswith("# ") for l in lines)
-    assert any(l.startswith("## ") for l in lines)
+    assert any(line.startswith("# ") for line in lines)
+    assert any(line.startswith("## ") for line in lines)
 
 
 def test_txt_is_utf8_cyrillic_without_headings():
@@ -61,9 +61,9 @@ def test_facts_sections_are_real_headings():
     doc = Document(str(SAMPLE / "komandirovki.docx"))
     docx_headings = {p.text.strip() for p in doc.paragraphs if p.style.name.startswith("Heading")}
     md_headings = {
-        l.lstrip("#").strip()
-        for l in (SAMPLE / "udalennaya-rabota.md").read_text(encoding="utf-8").splitlines()
-        if l.startswith("#")
+        line.lstrip("#").strip()
+        for line in (SAMPLE / "udalennaya-rabota.md").read_text(encoding="utf-8").splitlines()
+        if line.startswith("#")
     }
     checked = 0
     for line in (SAMPLE / "FACTS.md").read_text(encoding="utf-8").splitlines():

@@ -10,7 +10,7 @@ from langchain_chroma import Chroma
 from langchain_core.documents import Document
 from langchain_core.embeddings import Embeddings
 
-from app.retriever import HybridRetriever, build_bm25
+from app.rag.retriever import HybridRetriever, build_bm25
 
 
 @dataclass(frozen=True)
@@ -28,7 +28,6 @@ class SearchHit:
 
 
 class DocumentStore:
-    """The only place that talks to Chroma."""
 
     def __init__(
         self,
@@ -56,13 +55,12 @@ class DocumentStore:
         self._rebuild_bm25()
 
     def _rebuild_bm25(self) -> None:
-        """Rebuild the BM25 index from Chroma; call only after a successful write."""
         with self._lock:
             data = self._store.get(include=["documents", "metadatas"])
             documents = [
                 Document(page_content=text, metadata={**meta, "chunk_id": chunk_id})
                 for chunk_id, text, meta in zip(
-                    data["ids"], data["documents"] or [], data["metadatas"] or []
+                    data["ids"], data["documents"] or [], data["metadatas"] or [], strict=False
                 )
             ]
             self._bm25 = build_bm25(documents, self._candidates)
@@ -82,7 +80,6 @@ class DocumentStore:
             meta["chunk_id"] = chunk_id
             docs.append(Document(page_content=chunk.page_content, metadata=meta))
             ids.append(chunk_id)
-        # add_documents upserts on existing ids; old copy survives if embedding fails
         self._store.add_documents(docs, ids=ids)
         stale = set(self._source_ids(source_name)) - set(ids)
         if stale:
@@ -107,7 +104,7 @@ class DocumentStore:
         return True
 
     def search(self, query: str, k: int) -> list[SearchHit]:
-        bm25 = self._bm25  # current index reference; rebuilds swap it atomically
+        bm25 = self._bm25
         if bm25 is None:
             return []
         retriever = HybridRetriever(

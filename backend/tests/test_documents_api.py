@@ -1,14 +1,16 @@
 import unicodedata
 from urllib.parse import quote
 
-from langchain_core.embeddings import DeterministicFakeEmbedding
 from fastapi.testclient import TestClient
+from langchain_core.embeddings import DeterministicFakeEmbedding
 
-from app.config import Settings
+from app.core.config import Settings
 from app.main import create_app
 from tests.fakes import ScriptedChatModel, make_docx, make_pdf
 
-LONG = "Сотрудник имеет право на ежегодный оплачиваемый отпуск продолжительностью двадцать восемь календарных дней. " * 3
+LONG = (
+    "Сотрудник имеет право на ежегодный оплачиваемый отпуск продолжительностью двадцать восемь календарных дней. "
+) * 3
 
 
 def uploads(settings):
@@ -79,7 +81,9 @@ def test_upload_scan_pdf(client, keyed_settings, tmp_path):
 
 def test_upload_too_large(tmp_path):
     settings = Settings(data_dir=tmp_path, google_api_key="k", max_upload_mb=1, _env_file=None)
-    app = create_app(settings, embeddings=DeterministicFakeEmbedding(size=64), chat_model=ScriptedChatModel(responses=[]))
+    app = create_app(
+        settings, embeddings=DeterministicFakeEmbedding(size=64), chat_model=ScriptedChatModel(responses=[])
+    )
     with TestClient(app) as c:
         resp = post(c, ("big.txt", b"a" * int(1.5 * 1024 * 1024)))
     assert resp.status_code == 413
@@ -140,7 +144,8 @@ def test_upload_too_long_name(client, keyed_settings):
     assert "Слишком длинное имя файла" in resp.json()["detail"]
     assert client.get("/api/documents").json() == {"documents": []}
     assert uploads(keyed_settings) == []
-    assert [p.name for p in keyed_settings.data_dir.iterdir() if p.name not in ("uploads", "chroma", "checkpoints.sqlite")] == []
+    service_files = ("uploads", "chroma", "checkpoints.sqlite")
+    assert [p.name for p in keyed_settings.data_dir.iterdir() if p.name not in service_files] == []
 
 
 def test_upload_name_control_chars_stripped(client, keyed_settings):
@@ -154,7 +159,7 @@ def test_upload_move_failure_rolls_back(client, keyed_settings, monkeypatch):
     def boom(*args, **kwargs):
         raise OSError("disk full")
 
-    monkeypatch.setattr("app.main.os.replace", boom)
+    monkeypatch.setattr("app.services.documents.os.replace", boom)
     resp = post(client, ("a.txt", LONG.encode()))
     assert resp.status_code == 400
     assert "Не удалось сохранить файл" in resp.json()["detail"]
@@ -175,7 +180,7 @@ def test_reupload_move_failure_keeps_previous_document(client, keyed_settings, m
     def boom(*args, **kwargs):
         raise OSError("disk full")
 
-    monkeypatch.setattr("app.main.os.replace", boom)
+    monkeypatch.setattr("app.services.documents.os.replace", boom)
     resp = post(client, ("a.txt", "новый текст".encode()))
     assert resp.status_code == 400
     assert "Не удалось сохранить файл" in resp.json()["detail"]
@@ -187,7 +192,7 @@ def test_reupload_move_failure_keeps_previous_document(client, keyed_settings, m
 
 def test_upload_nfd_name_normalized_to_nfc(client, keyed_settings):
     nfc = "Отчёт за май.txt"
-    nfd = unicodedata.normalize("NFD", nfc)  # macOS file names: "й" and "ё" as base letter + combining mark
+    nfd = unicodedata.normalize("NFD", nfc)  # в macOS "й" и "ё" приходят как буква + комбинируемый знак
     assert nfd != nfc
     resp = post(client, (nfd, LONG.encode()))
     assert resp.status_code == 200
@@ -196,9 +201,19 @@ def test_upload_nfd_name_normalized_to_nfc(client, keyed_settings):
     assert [d["name"] for d in client.get("/api/documents").json()["documents"]] == [nfc]
 
 
+def test_delete_nfd_name_normalized_to_nfc(client, keyed_settings):
+    nfc = "Отчёт за май.txt"
+    assert post(client, (nfc, LONG.encode())).status_code == 200
+    resp = client.delete(f"/api/documents/{unicodedata.normalize('NFD', nfc)}")
+    assert resp.status_code == 204
+    assert client.get("/api/documents").json() == {"documents": []}
+    assert uploads(keyed_settings) == []
+
+
 def test_document_content_endpoint(client, tmp_path):
     pdf = make_pdf(tmp_path / "a.pdf", [LONG, "Вторая страница."])
-    docx = make_docx(tmp_path / "b.docx", [("h1", "1. Отпуск"), ("p", LONG), ("h1", "2. Командировки"), ("p", "Суточные.")])
+    blocks = [("h1", "1. Отпуск"), ("p", LONG), ("h1", "2. Командировки"), ("p", "Суточные.")]
+    docx = make_docx(tmp_path / "b.docx", blocks)
     assert post(client, ("a.pdf", pdf.read_bytes()), ("Положение.docx", docx.read_bytes())).status_code == 200
 
     resp = client.get("/api/documents/a.pdf/content")
@@ -220,7 +235,8 @@ def test_document_content_endpoint(client, tmp_path):
 
 
 def test_document_content_md_and_txt(client):
-    assert post(client, ("c.md", "# Заголовок\nТекст **жирный**.\n".encode()), ("d.txt", "Строка\nещё".encode())).status_code == 200
+    md = ("c.md", "# Заголовок\nТекст **жирный**.\n".encode())
+    assert post(client, md, ("d.txt", "Строка\nещё".encode())).status_code == 200
     md = client.get("/api/documents/c.md/content").json()
     assert md["format"] == "md"
     assert md["parts"] == [{"page": None, "section": "Заголовок", "text": "Текст **жирный**."}]

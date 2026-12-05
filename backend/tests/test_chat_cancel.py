@@ -1,4 +1,4 @@
-"""Client abort (Stop / chat switch) while the search tool runs must not leave a dangling tool call."""
+"""Отмена клиентом (Стоп или смена чата) во время поиска не должна оставлять вызов инструмента без ответа."""
 
 import asyncio
 
@@ -7,7 +7,7 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.tools import tool
 from langgraph.checkpoint.memory import InMemorySaver
 
-from app.chat import INTERRUPTED_TOOL_RESULT, stream_answer
+from app.services.chat import INTERRUPTED_TOOL_RESULT, stream_answer
 from tests.fakes import ScriptedChatModel
 
 THREAD = "t1"
@@ -28,9 +28,9 @@ def make_agent(model):
 
     @tool("search_documents")
     async def search_documents(query: str) -> str:
-        """Search."""
+        """Поиск."""
         started.set()
-        await never.wait()  # blocks until cancelled
+        await never.wait()  # ждёт, пока не отменят
         return "unreachable"
 
     agent = create_agent(model, tools=[search_documents], checkpointer=InMemorySaver())
@@ -51,7 +51,7 @@ async def test_cancel_during_tool_call_keeps_thread_usable():
 
     task = asyncio.create_task(consume(agent, "Сколько дней отпуска?"))
     await asyncio.wait_for(started.wait(), timeout=5)
-    task.cancel()  # what sse-starlette does when the client disconnects
+    task.cancel()  # так sse-starlette реагирует на отключение клиента
     try:
         await task
     except asyncio.CancelledError:
@@ -73,11 +73,12 @@ async def test_cancel_during_tool_call_keeps_thread_usable():
 
 
 async def test_dangling_call_from_older_turn_is_repaired_before_next_run():
-    """A checkpoint broken earlier (e.g. by an old version or a killed process) is repaired at the next turn."""
+    """Сломанная ранее история (старой версией или убитым процессом) чинится на следующем ходе."""
     model = ScriptedChatModel(responses=[AIMessage("Привет!")])
     agent, _ = make_agent(model)
     config = {"configurable": {"thread_id": THREAD}}
-    await agent.aupdate_state(config, {"messages": [HumanMessage("Сколько дней отпуска?"), search_call()]}, as_node="model")
+    messages = [HumanMessage("Сколько дней отпуска?"), search_call()]
+    await agent.aupdate_state(config, {"messages": messages}, as_node="model")
     assert dangling((await agent.aget_state(config)).values["messages"]) == ["c1"]
 
     events = await consume(agent, "Привет")

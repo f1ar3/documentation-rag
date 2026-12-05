@@ -3,12 +3,14 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import AsyncIterator
-from typing import Any
+from typing import Any, cast
 
-from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage, HumanMessage, ToolMessage
+from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage, HumanMessage, ToolCall, ToolMessage
+from langchain_core.runnables import RunnableConfig
 
-from app.citations import Source, extract_sources, found_sources_for_turn
-from app.errors import classify_llm_error
+from app.core.errors import classify_llm_error
+from app.rag.agent import Agent
+from app.rag.citations import Source, extract_sources, found_sources_for_turn
 
 logger = logging.getLogger(__name__)
 
@@ -17,7 +19,7 @@ TOOLS_NODE = "tools"
 INTERRUPTED_TOOL_RESULT = "Поиск прерван из-за ошибки."
 
 
-def _config(thread_id: str) -> dict[str, Any]:
+def _config(thread_id: str) -> RunnableConfig:
     return {"configurable": {"thread_id": thread_id}}
 
 
@@ -26,17 +28,17 @@ def _is_final_answer(msg: BaseMessage) -> bool:
 
 
 def _answer_sources(messages: list[BaseMessage], index: int) -> list[Source]:
-    """Sources of the assistant answer at `index`: cited labels that the search of the same turn returned."""
+    """Источники ответа с индексом `index`: метки из ответа, которые вернул поиск того же хода."""
     return extract_sources(messages[index].text, found_sources_for_turn(messages[: index + 1]))
 
 
-async def _state_messages(agent: Any, thread_id: str) -> list[BaseMessage]:
+async def _state_messages(agent: Agent, thread_id: str) -> list[BaseMessage]:
     state = await agent.aget_state(_config(thread_id))
     return list((state.values or {}).get("messages", []))
 
 
-def _dangling_tool_calls(messages: list[BaseMessage]) -> list[dict]:
-    """Tool calls of the last AIMessage that have no ToolMessage after it."""
+def _dangling_tool_calls(messages: list[BaseMessage]) -> list[ToolCall]:
+    """Вызовы инструментов последнего AIMessage, на которые нет ToolMessage."""
     for i in range(len(messages) - 1, -1, -1):
         msg = messages[i]
         if isinstance(msg, AIMessage):
@@ -47,11 +49,11 @@ def _dangling_tool_calls(messages: list[BaseMessage]) -> list[dict]:
     return []
 
 
-async def _repair_thread(agent: Any, thread_id: str) -> None:
-    """After a failed or cancelled run, answer tool calls left without results, so the next turn's model input is valid.
+async def _repair_thread(agent: Agent, thread_id: str) -> None:
+    """Дописывает результаты к вызовам инструментов, оставшимся без ответа после сбоя или отмены.
 
-    Providers reject a history where an AIMessage with tool_calls is not followed by ToolMessages for every id.
-    The update is written as the "tools" node: the same writer that normally appends tool results.
+    Gemini отклоняет историю, где на каждый tool_call нет своего ToolMessage.
+    Запись идёт от имени узла "tools", как обычные результаты инструментов.
     """
     config = _config(thread_id)
     dangling = _dangling_tool_calls(await _state_messages(agent, thread_id))
@@ -63,23 +65,24 @@ async def _repair_thread(agent: Any, thread_id: str) -> None:
     await agent.aupdate_state(config, {"messages": results}, as_node=TOOLS_NODE)
 
 
-async def _safe_repair(agent: Any, thread_id: str) -> None:
-    """_repair_thread that never raises: a failed repair is logged and the caller goes on."""
+async def _safe_repair(agent: Agent, thread_id: str) -> None:
+    """_repair_thread без исключений: неудачная починка только пишется в лог."""
     try:
         await _repair_thread(agent, thread_id)
     except Exception:
         logger.exception("Не удалось восстановить историю чата %s", thread_id)
 
 
-async def stream_answer(agent: Any, thread_id: str, message: str) -> AsyncIterator[dict]:
-    """token* -> sources {answer, sources} -> done; on a failure during the run: token* -> error -> done."""
+async def stream_answer(agent: Agent, thread_id: str, message: str) -> AsyncIterator[dict]:
+    """События: token* -> sources -> done, при ошибке token* -> error -> done."""
     config = _config(thread_id)
-    # A previous run may have been cancelled mid-tool (client Stop / chat switch) and left a dangling tool call.
+    # Прошлый запуск мог прерваться посреди вызова инструмента (кнопка "Стоп" или смена чата).
     await _safe_repair(agent, thread_id)
     try:
-        async for chunk, metadata in agent.astream(
+        async for item in agent.astream(
             {"messages": [{"role": "user", "content": message}]}, config, stream_mode="messages"
         ):
+            chunk, metadata = cast("tuple[BaseMessage, dict[str, Any]]", item)
             if not isinstance(chunk, AIMessageChunk) or metadata.get("langgraph_node") != MODEL_NODE:
                 continue
             text = chunk.text
@@ -94,12 +97,12 @@ async def stream_answer(agent: Any, thread_id: str, message: str) -> AsyncIterat
             sources = _answer_sources(messages, len(messages) - 1)
         yield {"event": "sources", "data": {"answer": answer, "sources": sources}}
     except asyncio.CancelledError:
-        # Client disconnect: sse-starlette cancels the generator. Repair the thread (shielded from the
-        # cancellation) so the checkpoint does not keep a tool call without results, then re-raise.
+        # Клиент отключился, sse-starlette отменил генератор. Чиним историю под shield,
+        # чтобы отмена не прервала починку, и пробрасываем отмену дальше.
         try:
             await asyncio.shield(_safe_repair(agent, thread_id))
         except asyncio.CancelledError:
-            pass  # cancelled again while waiting: the shielded repair still runs to completion
+            pass  # повторная отмена: починка под shield всё равно завершится
         raise
     except Exception as exc:
         logger.warning("Ошибка при генерации ответа в чате %s", thread_id, exc_info=True)
@@ -108,8 +111,8 @@ async def stream_answer(agent: Any, thread_id: str, message: str) -> AsyncIterat
     yield {"event": "done", "data": {}}
 
 
-async def get_history(agent: Any, thread_id: str) -> list[dict]:
-    """User questions and final assistant answers (tool calls and tool results are skipped)."""
+async def get_history(agent: Agent, thread_id: str) -> list[dict]:
+    """Вопросы пользователя и финальные ответы, без вызовов инструментов и их результатов."""
     messages = await _state_messages(agent, thread_id)
     history: list[dict] = []
     for i, msg in enumerate(messages):

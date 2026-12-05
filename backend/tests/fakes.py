@@ -20,7 +20,7 @@ _FONT_NAME = "DejaVuSans"
 
 
 def make_pdf(path: Path, pages: list[str]) -> Path:
-    """PDF with one page per item; an empty string gives a page without text."""
+    """PDF, где каждый элемент списка - отдельная страница; пустая строка даёт страницу без текста."""
     if _FONT_NAME not in pdfmetrics.getRegisteredFontNames():
         pdfmetrics.registerFont(TTFont(_FONT_NAME, str(FONT_PATH)))
     c = canvas.Canvas(str(path))
@@ -45,7 +45,7 @@ def make_pdf(path: Path, pages: list[str]) -> Path:
 
 
 def make_docx(path: Path, blocks: list[tuple[str, str]]) -> Path:
-    """Blocks: ("h1" | "h2" | "p", text) or ("table", "a|b;c|d")."""
+    """Блоки: ("h1" | "h2" | "p", текст) или ("table", "a|b;c|d")."""
     doc = DocxDocument()
     for kind, text in blocks:
         if kind == "h1":
@@ -66,19 +66,19 @@ def make_docx(path: Path, blocks: list[tuple[str, str]]) -> Path:
     return path
 
 
-# --- Scripted chat model for agent tests ---
+# --- Скриптовая чат-модель для тестов агента ---
 
 
 @dataclass
 class RaiseAfter:
-    """Scripted step: stream `text`, then raise `exc` (simulates a model error mid-stream)."""
+    """Шаг сценария: отдать `text` и бросить `exc` (ошибка модели посреди ответа)."""
 
     text: str
     exc: Exception
 
 
 def _split_text(text: str) -> list[str]:
-    """Split into word-ish pieces; at least 2 pieces when the text has 2+ characters."""
+    """Делит текст на куски по словам; не меньше 2 кусков, если в тексте от 2 символов."""
     parts = re.findall(r"\S+\s*|\s+", text)
     if len(parts) < 2 and len(text) >= 2:
         mid = len(text) // 2
@@ -87,7 +87,7 @@ def _split_text(text: str) -> list[str]:
 
 
 class ScriptedChatModel(BaseChatModel):
-    """Returns scripted responses in order; records every input message list in `calls`."""
+    """Отдаёт заданные ответы по порядку и сохраняет входные сообщения каждого вызова в `calls`."""
 
     responses: list[Any]
     calls: list[list[BaseMessage]] = Field(default_factory=list)
@@ -137,7 +137,12 @@ class ScriptedChatModel(BaseChatModel):
                 message=AIMessageChunk(
                     content="",
                     tool_call_chunks=[
-                        {"name": tc["name"], "args": json.dumps(tc["args"], ensure_ascii=False), "id": tc["id"], "index": i}
+                        {
+                            "name": tc["name"],
+                            "args": json.dumps(tc["args"], ensure_ascii=False),
+                            "id": tc["id"],
+                            "index": i,
+                        }
                         for i, tc in enumerate(response.tool_calls)
                     ],
                 )

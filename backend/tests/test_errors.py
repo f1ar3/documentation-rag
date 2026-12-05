@@ -1,4 +1,3 @@
-import asyncio
 
 import aiohttp
 import httpx
@@ -11,7 +10,7 @@ from langchain_google_genai.chat_models import (
     GooglePermissionDeniedError,
 )
 
-from app.errors import (
+from app.core.errors import (
     INVALID_KEY_MESSAGE,
     MODEL_NOT_FOUND_MESSAGE,
     NETWORK_MESSAGE,
@@ -55,7 +54,7 @@ def test_cause_chain_with_429_is_503():
         assert classify_llm_error(exc)[0] == 503
 
 
-# --- Mapping of common first-run Gemini failures ---
+# --- Типичные ошибки Gemini при первом запуске ---
 
 
 def genai_error(code: int, message: str, status: str) -> ClientError:
@@ -63,7 +62,7 @@ def genai_error(code: int, message: str, status: str) -> ClientError:
 
 
 def wrapped(inner: BaseException, wrapper: type[Exception] = RuntimeError) -> Exception:
-    """`wrapper` raised `from inner`, as langchain-google-genai does."""
+    """`wrapper`, брошенный `from inner`, как это делает langchain-google-genai."""
     try:
         try:
             raise inner
@@ -120,7 +119,7 @@ def test_genai_429_is_503():
         httpx.ConnectTimeout("timed out"),
         httpx.ReadTimeout("timed out"),
         aiohttp.ClientConnectionError("Cannot connect to host"),
-        asyncio.TimeoutError(),
+        TimeoutError(),
     ],
     ids=["httpx-connect", "httpx-connect-timeout", "httpx-read-timeout", "aiohttp-connection", "asyncio-timeout"],
 )
@@ -146,6 +145,6 @@ def test_context_chain_is_walked():
         try:
             raise genai_error(404, "not found", "NOT_FOUND")
         except ClientError:
-            raise RuntimeError("during handling")  # implicit __context__, no __cause__
+            raise RuntimeError("during handling")  # noqa: B904 - нужен неявный __context__ без __cause__
     except RuntimeError as exc:
         assert classify_llm_error(exc) == (502, MODEL_NOT_FOUND_MESSAGE)
