@@ -2,9 +2,9 @@ from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request
 
-from app.agent import Agent
-from app.config import Settings
-from app.vectorstore import DocumentStore
+from app.core.config import Settings
+from app.rag.agent import Agent
+from app.rag.vectorstore import DocumentStore
 
 NOT_CONFIGURED_DETAIL = "Не задан GOOGLE_API_KEY"
 

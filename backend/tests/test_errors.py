@@ -10,7 +10,7 @@ from langchain_google_genai.chat_models import (
     GooglePermissionDeniedError,
 )
 
-from app.errors import (
+from app.core.errors import (
     INVALID_KEY_MESSAGE,
     MODEL_NOT_FOUND_MESSAGE,
     NETWORK_MESSAGE,

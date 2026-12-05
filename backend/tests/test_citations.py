@@ -1,6 +1,6 @@
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
-from app.citations import CITATION_RE, Source, extract_sources, format_label, found_sources_for_turn, parse_citation
+from app.rag.citations import CITATION_RE, Source, extract_sources, format_label, found_sources_for_turn, parse_citation
 
 
 def src(source: str, page: int | None = None, section: str | None = None) -> Source:

@@ -4,7 +4,7 @@ from pathlib import Path
 from docx import Document
 from pypdf import PdfReader
 
-from app.ingestion import load_and_split
+from app.rag.ingestion import load_and_split
 
 SAMPLE = Path(__file__).resolve().parents[2] / "sample_docs"
 CYR = re.compile("[А-Яа-яЁё]")

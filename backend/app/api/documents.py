@@ -4,8 +4,8 @@ from urllib.parse import quote
 from fastapi import APIRouter, Response, UploadFile
 from fastapi.responses import FileResponse
 
-from app import documents
-from app.dependencies import SettingsDep, StoreDep
+from app.api.dependencies import SettingsDep, StoreDep
+from app.services import documents
 
 router = APIRouter(prefix="/documents")
 

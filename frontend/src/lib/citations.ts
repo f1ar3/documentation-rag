@@ -2,7 +2,7 @@ import type { Source } from './types'
 
 export type CitationPart = { type: 'text'; value: string } | ({ type: 'cite' } & Source)
 
-// Mirrors CITATION_RE in backend/app/citations.py (three label kinds).
+// Mirrors CITATION_RE in backend/app/rag/citations.py (three label kinds).
 const CITATION_RE = new RegExp(
   String.raw`\[\s*([^\[\]"\n]+?\.(?:pdf|docx|md|txt))` +
     String.raw`(?:\s*,\s*стр\.\s?(\d+)|\s*,\s*раздел\s+"([^"\[\]\n]+)")?` +

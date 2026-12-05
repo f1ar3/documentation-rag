@@ -4,7 +4,7 @@ from urllib.parse import quote
 from fastapi.testclient import TestClient
 from langchain_core.embeddings import DeterministicFakeEmbedding
 
-from app.config import Settings
+from app.core.config import Settings
 from app.main import create_app
 from tests.fakes import ScriptedChatModel, make_docx, make_pdf
 
@@ -159,7 +159,7 @@ def test_upload_move_failure_rolls_back(client, keyed_settings, monkeypatch):
     def boom(*args, **kwargs):
         raise OSError("disk full")
 
-    monkeypatch.setattr("app.documents.os.replace", boom)
+    monkeypatch.setattr("app.services.documents.os.replace", boom)
     resp = post(client, ("a.txt", LONG.encode()))
     assert resp.status_code == 400
     assert "Не удалось сохранить файл" in resp.json()["detail"]
@@ -180,7 +180,7 @@ def test_reupload_move_failure_keeps_previous_document(client, keyed_settings, m
     def boom(*args, **kwargs):
         raise OSError("disk full")
 
-    monkeypatch.setattr("app.documents.os.replace", boom)
+    monkeypatch.setattr("app.services.documents.os.replace", boom)
     resp = post(client, ("a.txt", "новый текст".encode()))
     assert resp.status_code == 400
     assert "Не удалось сохранить файл" in resp.json()["detail"]

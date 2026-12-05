@@ -10,7 +10,7 @@ from langchain_chroma import Chroma
 from langchain_core.documents import Document
 from langchain_core.embeddings import Embeddings
 
-from app.retriever import HybridRetriever, build_bm25
+from app.rag.retriever import HybridRetriever, build_bm25
 
 
 @dataclass(frozen=True)

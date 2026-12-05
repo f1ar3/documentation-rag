@@ -4,7 +4,7 @@ import pytest
 from langchain_core.documents import Document
 from langchain_core.embeddings import DeterministicFakeEmbedding
 
-from app.vectorstore import DocumentInfo, DocumentStore, SearchHit
+from app.rag.vectorstore import DocumentInfo, DocumentStore, SearchHit
 
 
 @pytest.fixture

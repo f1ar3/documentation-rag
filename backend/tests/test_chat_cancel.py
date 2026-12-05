@@ -7,7 +7,7 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.tools import tool
 from langgraph.checkpoint.memory import InMemorySaver
 
-from app.chat import INTERRUPTED_TOOL_RESULT, stream_answer
+from app.services.chat import INTERRUPTED_TOOL_RESULT, stream_answer
 from tests.fakes import ScriptedChatModel
 
 THREAD = "t1"

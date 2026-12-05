@@ -8,19 +8,19 @@ from langchain_core.language_models import BaseChatModel
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from pydantic import SecretStr
 
-from app.agent import build_agent
 from app.api import chat, documents
-from app.config import Settings
-from app.dependencies import require_configured
-from app.documents import (
+from app.api.dependencies import require_configured
+from app.core.config import Settings
+from app.core.errors import classify_llm_error
+from app.rag.agent import build_agent
+from app.rag.vectorstore import DocumentStore
+from app.services.documents import (
     DocumentError,
     DocumentNotFoundError,
     DocumentTooLargeError,
     IndexingError,
     UnreadableDocumentError,
 )
-from app.errors import classify_llm_error
-from app.vectorstore import DocumentStore
 
 _DOCUMENT_ERROR_STATUS: dict[type[Exception], int] = {
     DocumentNotFoundError: 404,

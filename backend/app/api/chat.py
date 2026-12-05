@@ -7,9 +7,9 @@ from fastapi import Path as PathParam
 from pydantic import BaseModel, Field, field_validator
 from sse_starlette import EventSourceResponse
 
-from app.agent import Agent
-from app.chat import get_history, stream_answer
-from app.dependencies import AgentDep
+from app.api.dependencies import AgentDep
+from app.rag.agent import Agent
+from app.services.chat import get_history, stream_answer
 
 router = APIRouter(prefix="/chat")
 

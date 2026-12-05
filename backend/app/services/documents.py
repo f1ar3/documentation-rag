@@ -8,8 +8,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import BinaryIO
 
-from app.config import Settings
-from app.ingestion import (
+from app.core.config import Settings
+from app.rag.ingestion import (
     SUPPORTED_EXTENSIONS,
     DocumentPart,
     IngestionError,
@@ -17,7 +17,7 @@ from app.ingestion import (
     extract_parts,
     load_and_split,
 )
-from app.vectorstore import DocumentStore
+from app.rag.vectorstore import DocumentStore
 
 logger = logging.getLogger(__name__)
 

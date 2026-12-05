@@ -7,4 +7,4 @@ select = ["E", "F", "W", "I", "B", "UP"]
 
 [tool.ruff.lint.per-file-ignores]
 # Системный промпт и описания инструментов - длинные строки текста для модели.
-"app/agent.py" = ["E501"]
+"app/rag/agent.py" = ["E501"]

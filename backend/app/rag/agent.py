@@ -6,8 +6,8 @@ from langchain_core.tools import BaseTool, tool
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph.state import CompiledStateGraph
 
-from app.citations import SEARCH_TOOL_NAME, Source, format_label
-from app.vectorstore import DocumentStore
+from app.rag.citations import SEARCH_TOOL_NAME, Source, format_label
+from app.rag.vectorstore import DocumentStore
 
 NO_ANSWER = "В загруженных документах нет ответа на этот вопрос"
 EMPTY_STORE = "База документов пуста. Загрузите регламенты (PDF, DOCX, MD, TXT)."

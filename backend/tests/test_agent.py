@@ -4,8 +4,8 @@ from langchain_core.embeddings import DeterministicFakeEmbedding
 from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage, ToolMessage
 from langgraph.checkpoint.memory import InMemorySaver
 
-from app.agent import SYSTEM_PROMPT, build_agent, make_tools
-from app.vectorstore import DocumentStore
+from app.rag.agent import SYSTEM_PROMPT, build_agent, make_tools
+from app.rag.vectorstore import DocumentStore
 from tests.fakes import RaiseAfter, ScriptedChatModel
 
 
@@ -165,14 +165,14 @@ def test_scripted_bind_tools_returns_self():
 
 
 def test_system_prompt_requires_separate_brackets():
-    from app.agent import SYSTEM_PROMPT
+    from app.rag.agent import SYSTEM_PROMPT
 
     assert "[a.pdf, стр. 2] [a.pdf, стр. 3]" in SYSTEM_PROMPT
 
 
 def test_system_prompt_requires_search_for_follow_ups_and_no_dashes_in_answers():
     # Реальный Gemini отвечал на уточнение из истории без поиска (метка терялась) и писал длинные тире.
-    from app.agent import SYSTEM_PROMPT
+    from app.rag.agent import SYSTEM_PROMPT
 
     assert "в том числе для уточняющих вопросов" in SYSTEM_PROMPT
     assert "Не используй длинные и средние тире" in SYSTEM_PROMPT

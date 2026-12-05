@@ -1,6 +1,6 @@
 import pytest
 
-from app.ingestion import DocumentPart, IngestionError, UnsupportedFormatError, extract_parts, load_and_split
+from app.rag.ingestion import DocumentPart, IngestionError, UnsupportedFormatError, extract_parts, load_and_split
 from tests.fakes import make_docx, make_pdf
 
 SIZE, OVERLAP = 1000, 200

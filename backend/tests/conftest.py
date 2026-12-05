@@ -2,7 +2,7 @@ import pytest
 from fastapi.testclient import TestClient
 from langchain_core.embeddings import DeterministicFakeEmbedding
 
-from app.config import Settings
+from app.core.config import Settings
 from app.main import create_app
 from tests.fakes import ScriptedChatModel
 

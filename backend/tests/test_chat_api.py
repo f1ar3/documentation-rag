@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from langchain_core.embeddings import DeterministicFakeEmbedding
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
-from app.errors import RATE_LIMIT_MESSAGE
+from app.core.errors import RATE_LIMIT_MESSAGE
 from app.main import create_app
 from tests.fakes import RaiseAfter, ScriptedChatModel, make_pdf
 
