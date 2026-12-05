@@ -9,26 +9,14 @@ from pathlib import Path
 from typing import BinaryIO
 
 from app.core.config import Settings
-from app.rag.ingestion import (
-    SUPPORTED_EXTENSIONS,
-    DocumentPart,
-    IngestionError,
-    UnsupportedFormatError,
-    extract_parts,
-    load_and_split,
-)
-from app.rag.vectorstore import DocumentStore
+from app.rag.ingestion import DocumentPart, IngestionError, IngestionPipeline, UnsupportedFormatError
+from app.rag.vectorstore import DocumentInfo, DocumentStore
 
 logger = logging.getLogger(__name__)
 
-MAX_NAME_BYTES = 200
-_READ_CHUNK = 1024 * 1024
-_PCT_CONTROL_RE = re.compile(r"%[01][0-9A-Fa-f]")
-_REMOVED_NAME_CHARS = str.maketrans("", "", '"[]')
-
 
 class DocumentError(Exception):
-    """Ошибка работы с документом; текст готов к показу пользователю."""
+    pass
 
 
 class InvalidDocumentError(DocumentError):
@@ -52,7 +40,7 @@ class DocumentSaveError(DocumentError):
 
 
 class IndexingError(DocumentError):
-    """Не удалось построить эмбеддинги или записать индекс; исходная ошибка в __cause__."""
+    pass
 
 
 @dataclass(frozen=True)
@@ -60,96 +48,137 @@ class StoredDocument:
     name: str
     path: Path
 
-
-_locks_guard = threading.Lock()
-_name_locks: dict[str, threading.Lock] = {}
-
-
-def _lock_for(name: str) -> threading.Lock:
-    with _locks_guard:
-        return _name_locks.setdefault(name, threading.Lock())
+    @property
+    def format(self) -> str:
+        return self.path.suffix.lower().lstrip(".")
 
 
-def safe_file_name(filename: str | None) -> str:
-    filename = unicodedata.normalize("NFC", filename or "")
-    filename = _PCT_CONTROL_RE.sub("", filename)
-    name = Path(filename.replace("%22", '"').replace("\\", "/")).name
-    name = name.translate(_REMOVED_NAME_CHARS)
-    return "".join(c for c in name if not unicodedata.category(c).startswith("C")).strip()
+@dataclass(frozen=True)
+class IngestedDocument:
+    name: str
+    chunks: int
 
 
-def _read_limited(stream: BinaryIO, limit: int) -> bytes | None:
-    data = bytearray()
-    while chunk := stream.read(_READ_CHUNK):
-        data += chunk
-        if len(data) > limit:
-            return None
-    return bytes(data)
+class FileNameSanitizer:
+    MAX_NAME_BYTES = 200
+    _PERCENT_CONTROL_RE = re.compile(r"%[01][0-9A-Fa-f]")
+    _REMOVED_CHARACTERS = str.maketrans("", "", '"[]')
+
+    def sanitize(self, raw_name: str | None) -> str:
+        name = unicodedata.normalize("NFC", raw_name or "")
+        name = self._PERCENT_CONTROL_RE.sub("", name)
+        name = Path(name.replace("%22", '"').replace("\\", "/")).name
+        name = name.translate(self._REMOVED_CHARACTERS)
+        return "".join(character for character in name if not unicodedata.category(character).startswith("C")).strip()
+
+    def is_too_long(self, name: str) -> bool:
+        return len(name.encode("utf-8")) > self.MAX_NAME_BYTES
 
 
-def _rollback_index(settings: Settings, store: DocumentStore, name: str, final_path: Path, had_previous: bool) -> None:
-    try:
-        if had_previous:
-            store.add(name, load_and_split(final_path, name, settings.chunk_size, settings.chunk_overlap))
-        else:
-            store.delete(name)
-    except Exception:
-        logger.exception("Не удалось откатить индекс документа %s после ошибки сохранения файла", name)
+class NameLocks:
+    def __init__(self) -> None:
+        self._guard = threading.Lock()
+        self._locks: dict[str, threading.Lock] = {}
+
+    def for_name(self, name: str) -> threading.Lock:
+        with self._guard:
+            return self._locks.setdefault(name, threading.Lock())
 
 
-def ingest(settings: Settings, store: DocumentStore, raw_name: str | None, stream: BinaryIO) -> tuple[str, int]:
-    name = safe_file_name(raw_name)
-    suffix = Path(name).suffix.lower()
-    if not name or suffix not in SUPPORTED_EXTENSIONS:
-        raise InvalidDocumentError(str(UnsupportedFormatError(name or (raw_name or ""))))
-    if len(name.encode("utf-8")) > MAX_NAME_BYTES:
-        raise InvalidDocumentError(f"Слишком длинное имя файла {name[:50]}...: максимум {MAX_NAME_BYTES} байт")
+class DocumentService:
+    _READ_BLOCK_SIZE = 1024 * 1024
 
-    data = _read_limited(stream, settings.max_upload_mb * 1024 * 1024)
-    if data is None:
-        raise DocumentTooLargeError(f"Файл {name} больше {settings.max_upload_mb} МБ")
+    def __init__(
+        self,
+        settings: Settings,
+        store: DocumentStore,
+        pipeline: IngestionPipeline,
+        sanitizer: FileNameSanitizer | None = None,
+    ):
+        self._settings = settings
+        self._store = store
+        self._pipeline = pipeline
+        self._sanitizer = sanitizer or FileNameSanitizer()
+        self._locks = NameLocks()
 
-    final_path = settings.uploads_dir / name
-    with _lock_for(name), tempfile.TemporaryDirectory(dir=settings.data_dir) as tmp:
-        had_previous = final_path.exists()
-        tmp_path = Path(tmp) / f"upload{suffix}"
-        tmp_path.write_bytes(data)
-        try:
-            chunks = load_and_split(tmp_path, name, settings.chunk_size, settings.chunk_overlap)
-        except IngestionError as exc:
-            raise InvalidDocumentError(str(exc)) from exc
-        try:
-            count = store.add(name, chunks)
-        except Exception as exc:
-            raise IndexingError(name) from exc
-        try:
-            os.replace(tmp_path, final_path)
-        except OSError as exc:
-            _rollback_index(settings, store, name, final_path, had_previous)
-            raise DocumentSaveError(f"Не удалось сохранить файл {name}") from exc
-    return name, count
+    def list_documents(self) -> list[DocumentInfo]:
+        return self._store.list_documents()
 
+    def ingest(self, raw_name: str | None, stream: BinaryIO) -> IngestedDocument:
+        name = self._validated_name(raw_name)
+        max_bytes = self._settings.max_upload_mb * 1024 * 1024
+        data = self._read_limited(stream, max_bytes)
+        if data is None:
+            raise DocumentTooLargeError(f"Файл {name} больше {self._settings.max_upload_mb} МБ")
 
-def find_stored(settings: Settings, store: DocumentStore, raw_name: str) -> StoredDocument:
-    name = safe_file_name(raw_name)
-    uploads = settings.uploads_dir.resolve()
-    path = (uploads / name).resolve() if name else uploads
-    known = name and name in {d.name for d in store.list()}
-    if not known or path.parent != uploads or not path.is_file():
-        raise DocumentNotFoundError(f"Документ {name or raw_name} не найден")
-    return StoredDocument(name, path)
+        final_path = self._settings.uploads_dir / name
+        with self._locks.for_name(name), tempfile.TemporaryDirectory(dir=self._settings.data_dir) as temp_dir:
+            had_previous = final_path.exists()
+            temp_path = Path(temp_dir) / f"upload{final_path.suffix.lower()}"
+            temp_path.write_bytes(data)
+            chunk_count = self._index(name, temp_path)
+            try:
+                os.replace(temp_path, final_path)
+            except OSError as error:
+                self._rollback_index(name, final_path, had_previous)
+                raise DocumentSaveError(f"Не удалось сохранить файл {name}") from error
+        return IngestedDocument(name, chunk_count)
 
-
-def read_parts(document: StoredDocument) -> list[DocumentPart]:
-    try:
-        return extract_parts(document.path, document.name)
-    except IngestionError as exc:
-        raise UnreadableDocumentError(str(exc)) from exc
-
-
-def delete(settings: Settings, store: DocumentStore, raw_name: str) -> None:
-    name = safe_file_name(raw_name)
-    with _lock_for(name):
-        if not name or not store.delete(name):
+    def find_stored(self, raw_name: str) -> StoredDocument:
+        name = self._sanitizer.sanitize(raw_name)
+        uploads_dir = self._settings.uploads_dir.resolve()
+        path = (uploads_dir / name).resolve() if name else uploads_dir
+        is_indexed = bool(name) and any(document.name == name for document in self._store.list_documents())
+        if not is_indexed or path.parent != uploads_dir or not path.is_file():
             raise DocumentNotFoundError(f"Документ {name or raw_name} не найден")
-        (settings.uploads_dir / name).unlink(missing_ok=True)
+        return StoredDocument(name, path)
+
+    def read_parts(self, document: StoredDocument) -> list[DocumentPart]:
+        try:
+            return self._pipeline.extract_parts(document.path, document.name)
+        except IngestionError as error:
+            raise UnreadableDocumentError(str(error)) from error
+
+    def delete(self, raw_name: str) -> None:
+        name = self._sanitizer.sanitize(raw_name)
+        with self._locks.for_name(name):
+            if not name or not self._store.delete(name):
+                raise DocumentNotFoundError(f"Документ {name or raw_name} не найден")
+            (self._settings.uploads_dir / name).unlink(missing_ok=True)
+
+    def _validated_name(self, raw_name: str | None) -> str:
+        name = self._sanitizer.sanitize(raw_name)
+        if not name or not self._pipeline.is_supported(name):
+            raise InvalidDocumentError(str(UnsupportedFormatError(name or (raw_name or ""))))
+        if self._sanitizer.is_too_long(name):
+            raise InvalidDocumentError(
+                f"Слишком длинное имя файла {name[:50]}...: максимум {self._sanitizer.MAX_NAME_BYTES} байт"
+            )
+        return name
+
+    def _index(self, name: str, path: Path) -> int:
+        try:
+            chunks = self._pipeline.load_and_split(path, name)
+        except IngestionError as error:
+            raise InvalidDocumentError(str(error)) from error
+        try:
+            return self._store.add(name, chunks)
+        except Exception as error:
+            raise IndexingError(name) from error
+
+    def _rollback_index(self, name: str, final_path: Path, had_previous: bool) -> None:
+        try:
+            if had_previous:
+                self._store.add(name, self._pipeline.load_and_split(final_path, name))
+            else:
+                self._store.delete(name)
+        except Exception:
+            logger.exception("Не удалось откатить индекс документа %s после ошибки сохранения файла", name)
+
+    def _read_limited(self, stream: BinaryIO, limit: int) -> bytes | None:
+        data = bytearray()
+        while block := stream.read(self._READ_BLOCK_SIZE):
+            data += block
+            if len(data) > limit:
+                return None
+        return bytes(data)

@@ -24,5 +24,5 @@ def client(keyed_settings):
         embeddings=DeterministicFakeEmbedding(size=64),
         chat_model=ScriptedChatModel(responses=[]),
     )
-    with TestClient(app) as c:
-        yield c
+    with TestClient(app) as test_client:
+        yield test_client

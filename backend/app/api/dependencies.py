@@ -2,30 +2,35 @@ from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request
 
-from app.core.config import Settings
-from app.rag.agent import Agent
-from app.rag.vectorstore import DocumentStore
+from app.core.container import AppContainer, Services
+from app.services.chat import ChatService
+from app.services.documents import DocumentService
 
 NOT_CONFIGURED_DETAIL = "Не задан GOOGLE_API_KEY"
 
 
-def require_configured(request: Request) -> None:
-    if not getattr(request.app.state, "configured", False):
+def get_container(request: Request) -> AppContainer:
+    return request.app.state.container
+
+
+def require_configured(container: Annotated[AppContainer, Depends(get_container)]) -> None:
+    if not container.configured:
         raise HTTPException(status_code=503, detail=NOT_CONFIGURED_DETAIL)
 
 
-def get_settings(request: Request) -> Settings:
-    return request.app.state.settings
+def get_services(container: Annotated[AppContainer, Depends(get_container)]) -> Services:
+    if container.services is None:
+        raise HTTPException(status_code=503, detail=NOT_CONFIGURED_DETAIL)
+    return container.services
 
 
-def get_store(request: Request) -> DocumentStore:
-    return request.app.state.store
+def get_document_service(services: Annotated[Services, Depends(get_services)]) -> DocumentService:
+    return services.documents
 
 
-def get_agent(request: Request) -> Agent:
-    return request.app.state.agent
+def get_chat_service(services: Annotated[Services, Depends(get_services)]) -> ChatService:
+    return services.chat
 
 
-SettingsDep = Annotated[Settings, Depends(get_settings)]
-StoreDep = Annotated[DocumentStore, Depends(get_store)]
-AgentDep = Annotated[Agent, Depends(get_agent)]
+DocumentServiceDep = Annotated[DocumentService, Depends(get_document_service)]
+ChatServiceDep = Annotated[ChatService, Depends(get_chat_service)]

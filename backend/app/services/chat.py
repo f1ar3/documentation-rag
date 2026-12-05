@@ -1,123 +1,126 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 from collections.abc import AsyncIterator
-from typing import Any, cast
+from dataclasses import dataclass, field
+from typing import Any
 
-from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage, HumanMessage, ToolCall, ToolMessage
-from langchain_core.runnables import RunnableConfig
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolCall, ToolMessage
 
-from app.core.errors import classify_llm_error
-from app.rag.agent import Agent
-from app.rag.citations import Source, extract_sources, found_sources_for_turn
+from app.core.errors import LlmErrorClassifier
+from app.rag.agent import RagAgent
+from app.rag.citations import CitationVerifier, Source
 
 logger = logging.getLogger(__name__)
 
-MODEL_NODE = "model"
-TOOLS_NODE = "tools"
 INTERRUPTED_TOOL_RESULT = "Поиск прерван из-за ошибки."
 
 
-def _config(thread_id: str) -> RunnableConfig:
-    return {"configurable": {"thread_id": thread_id}}
+@dataclass(frozen=True)
+class ChatEvent:
+    name: str
+    data: dict[str, Any] = field(default_factory=dict)
+
+    @classmethod
+    def token(cls, text: str) -> ChatEvent:
+        return cls("token", {"text": text})
+
+    @classmethod
+    def sources(cls, answer: str, sources: list[Source]) -> ChatEvent:
+        return cls("sources", {"answer": answer, "sources": sources})
+
+    @classmethod
+    def error(cls, message: str) -> ChatEvent:
+        return cls("error", {"message": message})
+
+    @classmethod
+    def done(cls) -> ChatEvent:
+        return cls("done")
+
+    def to_sse(self) -> dict[str, str]:
+        return {"event": self.name, "data": json.dumps(self.data, ensure_ascii=False)}
 
 
-def _is_final_answer(msg: BaseMessage) -> bool:
-    return isinstance(msg, AIMessage) and not msg.tool_calls
+@dataclass(frozen=True)
+class HistoryMessage:
+    role: str
+    content: str
+    sources: list[Source]
 
 
-def _answer_sources(messages: list[BaseMessage], index: int) -> list[Source]:
-    """Источники ответа с индексом `index`: метки из ответа, которые вернул поиск того же хода."""
-    return extract_sources(messages[index].text, found_sources_for_turn(messages[: index + 1]))
+class ChatService:
+    def __init__(self, agent: RagAgent, verifier: CitationVerifier, error_classifier: LlmErrorClassifier):
+        self.agent = agent
+        self._verifier = verifier
+        self._error_classifier = error_classifier
 
-
-async def _state_messages(agent: Agent, thread_id: str) -> list[BaseMessage]:
-    state = await agent.aget_state(_config(thread_id))
-    return list((state.values or {}).get("messages", []))
-
-
-def _dangling_tool_calls(messages: list[BaseMessage]) -> list[ToolCall]:
-    """Вызовы инструментов последнего AIMessage, на которые нет ToolMessage."""
-    for i in range(len(messages) - 1, -1, -1):
-        msg = messages[i]
-        if isinstance(msg, AIMessage):
-            answered = {m.tool_call_id for m in messages[i + 1 :] if isinstance(m, ToolMessage)}
-            return [tc for tc in msg.tool_calls if tc["id"] not in answered]
-        if isinstance(msg, HumanMessage):
-            return []
-    return []
-
-
-async def _repair_thread(agent: Agent, thread_id: str) -> None:
-    """Дописывает результаты к вызовам инструментов, оставшимся без ответа после сбоя или отмены.
-
-    Gemini отклоняет историю, где на каждый tool_call нет своего ToolMessage.
-    Запись идёт от имени узла "tools", как обычные результаты инструментов.
-    """
-    config = _config(thread_id)
-    dangling = _dangling_tool_calls(await _state_messages(agent, thread_id))
-    if not dangling:
-        return
-    results = [
-        ToolMessage(content=INTERRUPTED_TOOL_RESULT, tool_call_id=tc["id"], name=tc["name"]) for tc in dangling
-    ]
-    await agent.aupdate_state(config, {"messages": results}, as_node=TOOLS_NODE)
-
-
-async def _safe_repair(agent: Agent, thread_id: str) -> None:
-    """_repair_thread без исключений: неудачная починка только пишется в лог."""
-    try:
-        await _repair_thread(agent, thread_id)
-    except Exception:
-        logger.exception("Не удалось восстановить историю чата %s", thread_id)
-
-
-async def stream_answer(agent: Agent, thread_id: str, message: str) -> AsyncIterator[dict]:
-    """События: token* -> sources -> done, при ошибке token* -> error -> done."""
-    config = _config(thread_id)
-    # Прошлый запуск мог прерваться посреди вызова инструмента (кнопка "Стоп" или смена чата).
-    await _safe_repair(agent, thread_id)
-    try:
-        async for item in agent.astream(
-            {"messages": [{"role": "user", "content": message}]}, config, stream_mode="messages"
-        ):
-            chunk, metadata = cast("tuple[BaseMessage, dict[str, Any]]", item)
-            if not isinstance(chunk, AIMessageChunk) or metadata.get("langgraph_node") != MODEL_NODE:
-                continue
-            text = chunk.text
-            if text:
-                yield {"event": "token", "data": {"text": text}}
-
-        messages = await _state_messages(agent, thread_id)
-        answer = ""
-        sources: list[Source] = []
-        if messages and _is_final_answer(messages[-1]):
-            answer = messages[-1].text
-            sources = _answer_sources(messages, len(messages) - 1)
-        yield {"event": "sources", "data": {"answer": answer, "sources": sources}}
-    except asyncio.CancelledError:
-        # Клиент отключился, sse-starlette отменил генератор. Чиним историю под shield,
-        # чтобы отмена не прервала починку, и пробрасываем отмену дальше.
+    async def stream_answer(self, thread_id: str, question: str) -> AsyncIterator[ChatEvent]:
+        await self._safe_repair(thread_id)
         try:
-            await asyncio.shield(_safe_repair(agent, thread_id))
+            async for token in self.agent.stream_tokens(thread_id, question):
+                yield ChatEvent.token(token)
+            yield await self._final_answer(thread_id)
         except asyncio.CancelledError:
-            pass  # повторная отмена: починка под shield всё равно завершится
-        raise
-    except Exception as exc:
-        logger.warning("Ошибка при генерации ответа в чате %s", thread_id, exc_info=True)
-        await _safe_repair(agent, thread_id)
-        yield {"event": "error", "data": {"message": classify_llm_error(exc)[1]}}
-    yield {"event": "done", "data": {}}
+            try:
+                await asyncio.shield(self._safe_repair(thread_id))
+            except asyncio.CancelledError:
+                pass
+            raise
+        except Exception as error:
+            logger.warning("Ошибка при генерации ответа в чате %s", thread_id, exc_info=True)
+            await self._safe_repair(thread_id)
+            yield ChatEvent.error(self._error_classifier.classify(error).message)
+        yield ChatEvent.done()
 
+    async def history(self, thread_id: str) -> list[HistoryMessage]:
+        messages = await self.agent.messages(thread_id)
+        history: list[HistoryMessage] = []
+        for index, message in enumerate(messages):
+            if isinstance(message, HumanMessage):
+                history.append(HistoryMessage("user", message.text, []))
+            elif self._is_final_answer(message) and message.text:
+                sources = self._verifier.answer_sources(messages, index)
+                history.append(HistoryMessage("assistant", message.text, sources))
+        return history
 
-async def get_history(agent: Agent, thread_id: str) -> list[dict]:
-    """Вопросы пользователя и финальные ответы, без вызовов инструментов и их результатов."""
-    messages = await _state_messages(agent, thread_id)
-    history: list[dict] = []
-    for i, msg in enumerate(messages):
-        if isinstance(msg, HumanMessage):
-            history.append({"role": "user", "content": msg.text, "sources": []})
-        elif _is_final_answer(msg) and msg.text:
-            history.append({"role": "assistant", "content": msg.text, "sources": _answer_sources(messages, i)})
-    return history
+    async def _final_answer(self, thread_id: str) -> ChatEvent:
+        messages = await self.agent.messages(thread_id)
+        if not messages or not self._is_final_answer(messages[-1]):
+            return ChatEvent.sources("", [])
+        last_index = len(messages) - 1
+        return ChatEvent.sources(messages[-1].text, self._verifier.answer_sources(messages, last_index))
+
+    async def _safe_repair(self, thread_id: str) -> None:
+        try:
+            await self._repair_thread(thread_id)
+        except Exception:
+            logger.exception("Не удалось восстановить историю чата %s", thread_id)
+
+    async def _repair_thread(self, thread_id: str) -> None:
+        dangling = self._dangling_tool_calls(await self.agent.messages(thread_id))
+        if not dangling:
+            return
+        results = [
+            ToolMessage(content=INTERRUPTED_TOOL_RESULT, tool_call_id=tool_call["id"], name=tool_call["name"])
+            for tool_call in dangling
+        ]
+        await self.agent.append_tool_results(thread_id, results)
+
+    @staticmethod
+    def _dangling_tool_calls(messages: list[BaseMessage]) -> list[ToolCall]:
+        for index in range(len(messages) - 1, -1, -1):
+            message = messages[index]
+            if isinstance(message, AIMessage):
+                answered = {
+                    later.tool_call_id for later in messages[index + 1 :] if isinstance(later, ToolMessage)
+                }
+                return [tool_call for tool_call in message.tool_calls if tool_call["id"] not in answered]
+            if isinstance(message, HumanMessage):
+                return []
+        return []
+
+    @staticmethod
+    def _is_final_answer(message: BaseMessage) -> bool:
+        return isinstance(message, AIMessage) and not message.tool_calls

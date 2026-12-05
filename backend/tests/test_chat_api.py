@@ -10,7 +10,7 @@ from app.core.errors import RATE_LIMIT_MESSAGE
 from app.main import create_app
 from tests.fakes import RaiseAfter, ScriptedChatModel, make_pdf
 
-LONG = (
+LONG_TEXT = (
     "Сотрудник имеет право на ежегодный оплачиваемый отпуск продолжительностью двадцать восемь календарных дней. "
 ) * 3
 ANSWER = "Отпуск 28 дней [a.pdf, стр. 1]."
@@ -27,8 +27,6 @@ def search_call(call_id: str = "c1") -> AIMessage:
 
 @pytest.fixture
 def make_client(keyed_settings):
-    """Фабрика TestClient, чья чат-модель отдаёт заданные ответы."""
-
     @contextmanager
     def factory(responses):
         app = create_app(
@@ -36,24 +34,24 @@ def make_client(keyed_settings):
             embeddings=DeterministicFakeEmbedding(size=64),
             chat_model=ScriptedChatModel(responses=responses),
         )
-        with TestClient(app) as c:
-            yield c
+        with TestClient(app) as test_client:
+            yield test_client
 
     factory.settings = keyed_settings
     return factory
 
 
 def upload_pdf(client, tmp_path) -> None:
-    pdf = make_pdf(tmp_path / "src.pdf", [LONG])
-    resp = client.post("/api/documents", files=[("files", ("a.pdf", pdf.read_bytes()))])
-    assert resp.status_code == 200
+    pdf = make_pdf(tmp_path / "src.pdf", [LONG_TEXT])
+    response = client.post("/api/documents", files=[("files", ("a.pdf", pdf.read_bytes()))])
+    assert response.status_code == 200
 
 
 def parse_sse(text: str) -> list[tuple[str, dict]]:
     events: list[tuple[str, dict]] = []
     name = None
-    for raw in text.splitlines():
-        line = raw.rstrip("\r")
+    for raw_line in text.splitlines():
+        line = raw_line.rstrip("\r")
         if line.startswith("event:"):
             name = line[len("event:") :].strip()
         elif line.startswith("data:"):
@@ -63,10 +61,10 @@ def parse_sse(text: str) -> list[tuple[str, dict]]:
 
 
 def chat(client, message: str, thread_id: str = "t1"):
-    resp = client.post("/api/chat", json={"thread_id": thread_id, "message": message})
-    assert resp.status_code == 200
-    assert resp.headers["content-type"].startswith("text/event-stream")
-    return resp, parse_sse(resp.text)
+    response = client.post("/api/chat", json={"thread_id": thread_id, "message": message})
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/event-stream")
+    return response, parse_sse(response.text)
 
 
 def tokens(events) -> list[str]:
@@ -82,14 +80,14 @@ def sources(events):
 def test_chat_streams_tokens_and_sources(make_client, tmp_path):
     with make_client([search_call(), AIMessage(ANSWER)]) as client:
         upload_pdf(client, tmp_path)
-        resp, events = chat(client, "Сколько дней отпуска?")
-    toks = tokens(events)
-    assert len(toks) >= 2
-    assert all(toks)
-    assert "".join(toks) == ANSWER
+        response, events = chat(client, "Сколько дней отпуска?")
+    token_texts = tokens(events)
+    assert len(token_texts) >= 2
+    assert all(token_texts)
+    assert "".join(token_texts) == ANSWER
     assert sources(events) == [{"source": "a.pdf", "page": 1, "section": None}]
-    assert '"section": null' in resp.text
-    assert "Отпуск" in resp.text  # кириллица не экранируется
+    assert '"section": null' in response.text
+    assert "Отпуск" in response.text
     assert [name for name, _ in events][-2:] == ["sources", "done"]
     assert events[-1] == ("done", {})
 
@@ -133,7 +131,7 @@ def test_chat_error_mid_stream(make_client, tmp_path):
         assert sources(events) == [{"source": "a.pdf", "page": 1, "section": None}]
 
         history = client.get("/api/chat/t1/history").json()["messages"]
-    assert [(m["role"], m["content"]) for m in history] == [
+    assert [(message["role"], message["content"]) for message in history] == [
         ("user", "Сколько дней отпуска?"),
         ("user", "Повторю вопрос: сколько дней отпуска?"),
         ("assistant", ANSWER),
@@ -144,9 +142,9 @@ def test_history_roundtrip(make_client, tmp_path):
     with make_client([search_call(), AIMessage(ANSWER)]) as client:
         upload_pdf(client, tmp_path)
         chat(client, "Сколько дней отпуска?")
-        resp = client.get("/api/chat/t1/history")
-        assert resp.status_code == 200
-        assert resp.json() == {
+        response = client.get("/api/chat/t1/history")
+        assert response.status_code == 200
+        assert response.json() == {
             "messages": [
                 {"role": "user", "content": "Сколько дней отпуска?", "sources": []},
                 {
@@ -175,9 +173,9 @@ def test_chat_validation(make_client):
 
 def test_chat_requires_key(tmp_settings):
     with TestClient(create_app(tmp_settings)) as client:
-        resp = client.post("/api/chat", json={"thread_id": "t1", "message": "Привет"})
-        assert resp.status_code == 503
-        assert resp.json()["detail"] == "Не задан GOOGLE_API_KEY"
+        response = client.post("/api/chat", json={"thread_id": "t1", "message": "Привет"})
+        assert response.status_code == 503
+        assert response.json()["detail"] == "Не задан GOOGLE_API_KEY"
         assert client.get("/api/chat/t1/history").status_code == 503
 
 
@@ -208,21 +206,19 @@ def test_sources_event_carries_final_answer(make_client, tmp_path):
 
 
 def assert_no_dangling_tool_calls(messages) -> None:
-    for i, msg in enumerate(messages):
-        if isinstance(msg, AIMessage) and msg.tool_calls:
-            following = messages[i + 1 :]
-            answered = {m.tool_call_id for m in following if isinstance(m, ToolMessage)}
-            assert {tc["id"] for tc in msg.tool_calls} <= answered, msg.tool_calls
+    for index, message in enumerate(messages):
+        if isinstance(message, AIMessage) and message.tool_calls:
+            following = messages[index + 1 :]
+            answered = {later.tool_call_id for later in following if isinstance(later, ToolMessage)}
+            assert {tool_call["id"] for tool_call in message.tool_calls} <= answered, message.tool_calls
 
 
 def test_tool_error_repairs_thread(make_client, tmp_path):
     model = ScriptedChatModel(responses=[search_call("c1"), AIMessage("Привет!")])
-    app = create_app(
-        make_client.settings, embeddings=DeterministicFakeEmbedding(size=64), chat_model=model
-    )
+    app = create_app(make_client.settings, embeddings=DeterministicFakeEmbedding(size=64), chat_model=model)
     with TestClient(app) as client:
         upload_pdf(client, tmp_path)
-        store = app.state.store
+        store = app.state.container.services.store
 
         def broken_search(*args, **kwargs):
             raise RuntimeError("chroma is down")
@@ -241,14 +237,14 @@ def test_tool_error_repairs_thread(make_client, tmp_path):
         assert "".join(tokens(events)) == "Привет!"
         assert events[-1][0] == "done"
 
-        assert len(model.calls) == 2  # починка истории не вызывает лишний шаг модели
+        assert len(model.calls) == 2
         next_input = model.calls[-1]
         assert isinstance(next_input[-1], HumanMessage) and next_input[-1].content == "Привет"
-        assert any(isinstance(m, ToolMessage) and m.tool_call_id == "c1" for m in next_input)
+        assert any(isinstance(message, ToolMessage) and message.tool_call_id == "c1" for message in next_input)
         assert_no_dangling_tool_calls(next_input)
 
         history = client.get("/api/chat/t1/history").json()["messages"]
-    assert [(m["role"], m["content"]) for m in history] == [
+    assert [(message["role"], message["content"]) for message in history] == [
         ("user", "Сколько дней отпуска?"),
         ("user", "Привет"),
         ("assistant", "Привет!"),
@@ -267,11 +263,12 @@ def test_repair_failure_still_ends_stream(make_client, tmp_path, caplog):
         async def broken_update(*args, **kwargs):
             raise RuntimeError("sqlite is down")
 
-        app.state.store.search = broken_search
-        app.state.agent.aupdate_state = broken_update
+        services = app.state.container.services
+        services.store.search = broken_search
+        services.chat.agent.graph.aupdate_state = broken_update
         _, events = chat(client, "Сколько дней отпуска?")
     assert [name for name, _ in events][-2:] == ["error", "done"]
-    assert any("Не удалось восстановить историю чата" in r.getMessage() for r in caplog.records)
+    assert any("Не удалось восстановить историю чата" in record.getMessage() for record in caplog.records)
 
 
 def test_history_thread_id_length_validated(make_client):
